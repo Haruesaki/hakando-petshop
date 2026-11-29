@@ -1,0 +1,174 @@
+import 'package:flutter/material.dart';
+
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/app_typography.dart';
+import '../view_models/login_view_model.dart';
+import '../widgets/login_decor_background.dart';
+import '../widgets/login_form_card.dart';
+import '../widgets/login_header.dart';
+import '../widgets/petshop_trust_pill.dart';
+
+/// Layar 02 - Masuk untuk aplikasi petshop Hakando.
+class LoginView extends StatefulWidget {
+  const LoginView({
+    super.key,
+    this.viewModel,
+  });
+
+  /// Opsional untuk injeksi pada pengujian widget.
+  final LoginViewModel? viewModel;
+
+  @override
+  State<LoginView> createState() => _LoginViewState();
+}
+
+class _LoginViewState extends State<LoginView> {
+  late final LoginViewModel _viewModel;
+  late final bool _ownsViewModel;
+
+  @override
+  void initState() {
+    super.initState();
+    _ownsViewModel = widget.viewModel == null;
+    _viewModel = widget.viewModel ?? LoginViewModel();
+  }
+
+  @override
+  void dispose() {
+    if (_ownsViewModel) {
+      _viewModel.dispose();
+    }
+    super.dispose();
+  }
+
+  void _showFeedback(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            message,
+            style: AppTypography.bodyMd.copyWith(color: AppColors.onCta),
+          ),
+          backgroundColor: AppColors.primaryDark,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+          ),
+        ),
+      );
+  }
+
+  void _handleSubmit() {
+    FocusScope.of(context).unfocus();
+    final isValid = _viewModel.submitLogin();
+    if (isValid) {
+      _showFeedback('Validasi berhasil! Halaman Beranda segera menyusul.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.canvas,
+      body: Stack(
+        children: [
+          const LoginDecorBackground(),
+          SafeArea(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                return SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.screenHorizontal,
+                    AppSpacing.screenTop,
+                    AppSpacing.screenHorizontal,
+                    AppSpacing.lg,
+                  ),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: constraints.maxHeight -
+                          AppSpacing.screenTop -
+                          AppSpacing.lg,
+                    ),
+                    child: ListenableBuilder(
+                      listenable: _viewModel,
+                      builder: (context, _) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const LoginHeader(),
+                            const SizedBox(height: AppSpacing.sectionGap),
+                            LoginFormCard(
+                              viewModel: _viewModel,
+                              onSubmit: _handleSubmit,
+                              onForgotPassword: () => _showFeedback(
+                                'Fitur Lupa Kata Sandi segera hadir.',
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.sectionGap),
+                            const PetshopTrustPill(),
+                            const SizedBox(height: AppSpacing.lg),
+                            _RegisterFooter(
+                              onRegisterTap: () => _showFeedback(
+                                'Halaman Daftar Akun segera hadir.',
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RegisterFooter extends StatelessWidget {
+  const _RegisterFooter({required this.onRegisterTap});
+
+  final VoidCallback onRegisterTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 2,
+        children: [
+          Text(
+            'Belum punya akun?',
+            style: AppTypography.bodyMd.copyWith(
+              color: AppColors.mutedText,
+            ),
+          ),
+          TextButton(
+            onPressed: onRegisterTap,
+            style: TextButton.styleFrom(
+              minimumSize: const Size(
+                AppSpacing.minTouchTarget,
+                AppSpacing.minTouchTarget,
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              foregroundColor: AppColors.primaryCta,
+            ),
+            child: Text(
+              'Daftar Sekarang',
+              style: AppTypography.buttonPrimary.copyWith(
+                color: AppColors.primaryCta,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
