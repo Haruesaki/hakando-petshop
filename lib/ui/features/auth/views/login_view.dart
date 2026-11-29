@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-
+import '../../../../app/app_routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
@@ -64,7 +64,10 @@ class _LoginViewState extends State<LoginView> {
     FocusScope.of(context).unfocus();
     final isValid = _viewModel.submitLogin();
     if (isValid) {
-      _showFeedback('Validasi berhasil! Halaman Beranda segera menyusul.');
+      Navigator.of(context).pushReplacementNamed(
+        AppRoutes.profile,
+        arguments: _viewModel.emailController.text.trim(),
+      );
     }
   }
 

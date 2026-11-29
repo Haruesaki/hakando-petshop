@@ -6,7 +6,7 @@ abstract final class AppColors {
   static const Color surface = Color(0xFFFFFFFF);
   static const Color secondaryTint = Color(0xFFFFEDD5);
   static const Color warmBorder = Color(0xFFFED7AA);
-
+  static const Color divider = Color(0xFFF5EDE4);
   /// Border komponen interaktif (input/checkbox tidak aktif) dengan kontras ≥ 3:1 (WCAG 1.4.11).
   static const Color inputBorder = Color(0xFF8D7B71);
 
@@ -21,6 +21,7 @@ abstract final class AppColors {
   static const Color onCta = Color(0xFFFFFFFF);
 
   static const Color danger = Color(0xFFDC2626);
+  static const Color dangerTint = Color(0xFFFEE2E2);
   static const Color success = Color(0xFF16A34A);
 
   /// Bayangan halus kartu permukaan: rgba(124, 45, 18, 0.07) / #7C2D1212.
