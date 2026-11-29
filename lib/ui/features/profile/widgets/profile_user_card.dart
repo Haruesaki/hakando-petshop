@@ -37,18 +37,33 @@ class ProfileUserCard extends StatelessWidget {
             width: 64,
             height: 64,
             alignment: Alignment.center,
+            clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
               color: AppColors.secondaryTint,
               shape: BoxShape.circle,
               border: Border.all(color: AppColors.warmBorder, width: 1.5),
             ),
-            child: Text(
-              profile.initials,
-              style: AppTypography.h2.copyWith(
-                color: AppColors.primaryCta,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
+            child: profile.avatarUrl != null
+                ? Image.network(
+                    profile.avatarUrl!,
+                    width: 64,
+                    height: 64,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => Text(
+                      profile.initials,
+                      style: AppTypography.h2.copyWith(
+                        color: AppColors.primaryCta,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  )
+                : Text(
+                    profile.initials,
+                    style: AppTypography.h2.copyWith(
+                      color: AppColors.primaryCta,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
           ),
           const SizedBox(width: 14),
           Expanded(

@@ -13,6 +13,7 @@ import '../widgets/profile_orders_card.dart';
 import '../widgets/profile_pets_section.dart';
 import '../widgets/profile_user_card.dart';
 
+/// Layar 03 - Profil untuk aplikasi petshop Hakando.
 class ProfileView extends StatefulWidget {
   const ProfileView({
     super.key,
@@ -21,7 +22,6 @@ class ProfileView extends StatefulWidget {
   });
 
   final String? userEmail;
-
   final ProfileViewModel? viewModel;
 
   @override
@@ -38,6 +38,7 @@ class _ProfileViewState extends State<ProfileView> {
     _ownsViewModel = widget.viewModel == null;
     _viewModel = widget.viewModel ??
         ProfileViewModel(initialEmail: widget.userEmail);
+    _viewModel.loadProfile();
   }
 
   @override
@@ -129,7 +130,9 @@ class _ProfileViewState extends State<ProfileView> {
       final breed = breedController.text.trim();
       if (name.isNotEmpty && breed.isNotEmpty) {
         _viewModel.addPet(name: name, breed: breed);
-        _showFeedback('$name berhasil ditambahkan.');
+        if (mounted) {
+          _showFeedback('$name berhasil ditambahkan.');
+        }
       }
     }
 
@@ -137,7 +140,9 @@ class _ProfileViewState extends State<ProfileView> {
     breedController.dispose();
   }
 
-  void _handleLogout() {
+  Future<void> _handleLogout() async {
+    await _viewModel.logout();
+    if (!mounted) return;
     Navigator.of(context).pushNamedAndRemoveUntil(
       AppRoutes.login,
       (route) => false,
@@ -157,97 +162,123 @@ class _ProfileViewState extends State<ProfileView> {
             children: [
               const ProfileDecorBackground(),
               SafeArea(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.screenHorizontal,
-                    AppSpacing.screenTop,
-                    AppSpacing.screenHorizontal,
-                    AppSpacing.lg,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      ProfileHeader(
-                        hasUnreadNotification: profile.hasUnreadNotification,
-                        onNotificationTap: () {
-                          _viewModel.markNotificationsRead();
-                          _showFeedback('Halaman Notifikasi segera hadir.');
-                        },
-                        onCartTap: () => _showFeedback(
-                          'Halaman Keranjang segera hadir.',
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.sectionGap),
-                      ProfileUserCard(
-                        profile: profile,
-                        onEditTap: () => _showFeedback(
-                          'Fitur Edit Profil segera hadir.',
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.sectionGap),
-                      ProfilePetsSection(
-                        pets: profile.pets,
-                        onAddTap: _showAddPetDialog,
-                        onPetTap: (pet) => _showFeedback(
-                          '${pet.name} • ${pet.breed}',
-                        ),
-                      ),
-                      const SizedBox(height: 18),
-                      ProfileOrdersCard(
-                        onViewAllTap: () => _showFeedback(
-                          'Halaman Semua Pesanan segera hadir.',
-                        ),
-                        onStatusTap: (status) => _showFeedback(
-                          'Menampilkan pesanan: $status.',
-                        ),
-                      ),
-                      const SizedBox(height: 18),
-                      ProfileMenuCard(
-                        items: [
-                          ProfileMenuItemData(
-                            title: 'Edit Profil',
-                            icon: Icons.edit_outlined,
-                            onTap: () => _showFeedback(
-                              'Fitur Edit Profil segera hadir.',
+                child: RefreshIndicator(
+                  color: AppColors.primaryCta,
+                  onRefresh: _viewModel.loadProfile,
+                  child: SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.screenHorizontal,
+                      AppSpacing.screenTop,
+                      AppSpacing.screenHorizontal,
+                      AppSpacing.lg,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (_viewModel.isLoading)
+                          const Padding(
+                            padding: EdgeInsets.only(bottom: 10),
+                            child: LinearProgressIndicator(
+                              minHeight: 2.5,
+                              color: AppColors.primaryCta,
+                              backgroundColor: AppColors.secondaryTint,
                             ),
                           ),
-                          ProfileMenuItemData(
-                            title: 'Alamat Pengiriman',
-                            icon: Icons.location_on_outlined,
-                            onTap: () => _showFeedback(
-                              'Halaman Alamat Pengiriman segera hadir.',
+                        if (_viewModel.errorMessage != null)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: Text(
+                              _viewModel.errorMessage!,
+                              style: AppTypography.caption.copyWith(
+                                color: AppColors.danger,
+                              ),
                             ),
                           ),
-                          ProfileMenuItemData(
-                            title: 'Metode Pembayaran',
-                            icon: Icons.credit_card_outlined,
-                            onTap: () => _showFeedback(
-                              'Halaman Metode Pembayaran segera hadir.',
+                        ProfileHeader(
+                          hasUnreadNotification: profile.hasUnreadNotification,
+                          onNotificationTap: () {
+                            _viewModel.markNotificationsRead();
+                            _showFeedback('Halaman Notifikasi segera hadir.');
+                          },
+                          onCartTap: () => _showFeedback(
+                            'Halaman Keranjang segera hadir.',
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.sectionGap),
+                        ProfileUserCard(
+                          profile: profile,
+                          onEditTap: () => _showFeedback(
+                            'Fitur Edit Profil segera hadir.',
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.sectionGap),
+                        ProfilePetsSection(
+                          pets: profile.pets,
+                          onAddTap: _showAddPetDialog,
+                          onPetTap: (pet) => _showFeedback(
+                            '${pet.name} • ${pet.breed}',
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+                        ProfileOrdersCard(
+                          onViewAllTap: () => _showFeedback(
+                            'Halaman Semua Pesanan segera hadir.',
+                          ),
+                          onStatusTap: (status) => _showFeedback(
+                            'Menampilkan pesanan: $status.',
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+                        ProfileMenuCard(
+                          items: [
+                            ProfileMenuItemData(
+                              title: 'Edit Profil',
+                              icon: Icons.edit_outlined,
+                              onTap: () => _showFeedback(
+                                'Fitur Edit Profil segera hadir.',
+                              ),
                             ),
-                          ),
-                          ProfileMenuItemData(
-                            title: 'Favorit Saya',
-                            icon: Icons.favorite_border_rounded,
-                            onTap: () => _showFeedback(
-                              'Halaman Favorit Saya segera hadir.',
+                            ProfileMenuItemData(
+                              title: 'Alamat Pengiriman',
+                              icon: Icons.location_on_outlined,
+                              onTap: () => _showFeedback(
+                                'Halaman Alamat Pengiriman segera hadir.',
+                              ),
                             ),
-                          ),
-                          ProfileMenuItemData(
-                            title: 'Pusat Bantuan',
-                            icon: Icons.help_outline_rounded,
-                            onTap: () => _showFeedback(
-                              'Halaman Pusat Bantuan segera hadir.',
+                            ProfileMenuItemData(
+                              title: 'Metode Pembayaran',
+                              icon: Icons.credit_card_outlined,
+                              onTap: () => _showFeedback(
+                                'Halaman Metode Pembayaran segera hadir.',
+                              ),
                             ),
-                          ),
-                          ProfileMenuItemData(
-                            title: 'Keluar Akun',
-                            icon: Icons.logout_rounded,
-                            isDanger: true,
-                            onTap: _handleLogout,
-                          ),
-                        ],
-                      ),
-                    ],
+                            ProfileMenuItemData(
+                              title: 'Favorit Saya',
+                              icon: Icons.favorite_border_rounded,
+                              onTap: () => _showFeedback(
+                                'Halaman Favorit Saya segera hadir.',
+                              ),
+                            ),
+                            ProfileMenuItemData(
+                              title: 'Pusat Bantuan',
+                              icon: Icons.help_outline_rounded,
+                              onTap: () => _showFeedback(
+                                'Halaman Pusat Bantuan segera hadir.',
+                              ),
+                            ),
+                            ProfileMenuItemData(
+                              title: _viewModel.isLoggingOut
+                                  ? 'Keluar...'
+                                  : 'Keluar Akun',
+                              icon: Icons.logout_rounded,
+                              isDanger: true,
+                              onTap: _handleLogout,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

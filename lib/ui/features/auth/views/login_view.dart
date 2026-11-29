@@ -60,14 +60,18 @@ class _LoginViewState extends State<LoginView> {
       );
   }
 
-  void _handleSubmit() {
+  Future<void> _handleSubmit() async {
     FocusScope.of(context).unfocus();
-    final isValid = _viewModel.submitLogin();
-    if (isValid) {
+    final isSuccess = await _viewModel.submitLogin();
+    if (!mounted) return;
+
+    if (isSuccess) {
       Navigator.of(context).pushReplacementNamed(
         AppRoutes.profile,
         arguments: _viewModel.emailController.text.trim(),
       );
+    } else if (_viewModel.submitError != null) {
+      _showFeedback(_viewModel.submitError!);
     }
   }
 

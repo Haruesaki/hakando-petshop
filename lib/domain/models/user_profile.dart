@@ -1,4 +1,4 @@
-
+/// Model data hewan peliharaan milik pengguna.
 class PetItem {
   const PetItem({
     required this.id,
@@ -17,6 +17,11 @@ class UserProfile {
     required this.email,
     required this.membershipLabel,
     required this.pets,
+    this.phone,
+    this.avatarUrl,
+    this.address,
+    this.city,
+    this.province,
     this.hasUnreadNotification = true,
   });
 
@@ -24,6 +29,11 @@ class UserProfile {
   final String email;
   final String membershipLabel;
   final List<PetItem> pets;
+  final String? phone;
+  final String? avatarUrl;
+  final String? address;
+  final String? city;
+  final String? province;
   final bool hasUnreadNotification;
 
   String get initials {
@@ -38,6 +48,11 @@ class UserProfile {
     String? email,
     String? membershipLabel,
     List<PetItem>? pets,
+    String? phone,
+    String? avatarUrl,
+    String? address,
+    String? city,
+    String? province,
     bool? hasUnreadNotification,
   }) {
     return UserProfile(
@@ -45,6 +60,11 @@ class UserProfile {
       email: email ?? this.email,
       membershipLabel: membershipLabel ?? this.membershipLabel,
       pets: pets ?? this.pets,
+      phone: phone ?? this.phone,
+      avatarUrl: avatarUrl ?? this.avatarUrl,
+      address: address ?? this.address,
+      city: city ?? this.city,
+      province: province ?? this.province,
       hasUnreadNotification:
           hasUnreadNotification ?? this.hasUnreadNotification,
     );

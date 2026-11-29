@@ -1,14 +1,23 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../../data/repositories/auth_repository.dart';
+import '../../../../data/repositories/profile_repository.dart';
+import '../../../../data/services/api_client.dart';
 import '../../../../domain/models/user_profile.dart';
 
+/// Mengelola state UI dan integrasi API untuk layar 03 - Profil.
 class ProfileViewModel extends ChangeNotifier {
-  ProfileViewModel({String? initialEmail})
-      : _profile = UserProfile(
-          name: 'Siti Rahma',
+  ProfileViewModel({
+    String? initialEmail,
+    ProfileRepository? profileRepository,
+    AuthRepository? authRepository,
+  })  : _profileRepository = profileRepository ?? ProfileRepository(),
+        _authRepository = authRepository ?? AuthRepository(),
+        _profile = UserProfile(
+          name: 'Memuat...',
           email: (initialEmail != null && initialEmail.trim().isNotEmpty)
               ? initialEmail.trim()
-              : 'siti.rahma@email.com',
+              : '',
           membershipLabel: 'Sahabat Hakando',
           hasUnreadNotification: true,
           pets: const [
@@ -17,11 +26,56 @@ class ProfileViewModel extends ChangeNotifier {
           ],
         );
 
+  final ProfileRepository _profileRepository;
+  final AuthRepository _authRepository;
+
   UserProfile _profile;
   UserProfile get profile => _profile;
 
-  int _selectedNavIndex = 3; 
+  bool _isLoading = false;
+  bool get isLoading => _isLoading;
+
+  bool _isLoggingOut = false;
+  bool get isLoggingOut => _isLoggingOut;
+
+  String? _errorMessage;
+  String? get errorMessage => _errorMessage;
+
+  int _selectedNavIndex = 3;
   int get selectedNavIndex => _selectedNavIndex;
+
+  Future<void> loadProfile() async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final fetched = await _profileRepository.fetchProfile(
+        existingPets: _profile.pets,
+      );
+      _profile = fetched.copyWith(
+        hasUnreadNotification: _profile.hasUnreadNotification,
+      );
+    } on ApiException catch (e) {
+      _errorMessage = e.message;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> logout() async {
+    if (_isLoggingOut) return;
+    _isLoggingOut = true;
+    notifyListeners();
+
+    try {
+      await _authRepository.logout();
+    } finally {
+      _isLoggingOut = false;
+      notifyListeners();
+    }
+  }
 
   void selectNavTab(int index) {
     if (_selectedNavIndex == index) return;

@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
 
-/// Mengelola state UI dan validasi untuk layar 02 - Masuk.
-///
-/// Pada fase antarmuka awal, autentikasi masih disimulasikan secara lokal.
-/// Nantinya AuthRepository akan diinjeksikan melalui constructor.
+import '../../../../data/repositories/auth_repository.dart';
+import '../../../../data/services/api_client.dart';
+
+/// Mengelola state UI, validasi, dan proses autentikasi untuk layar 02 - Masuk.
 class LoginViewModel extends ChangeNotifier {
+  LoginViewModel({AuthRepository? authRepository})
+      : _authRepository = authRepository ?? AuthRepository();
+
+  final AuthRepository _authRepository;
+
   final TextEditingController emailController = TextEditingController();
   final TextEditingController passwordController = TextEditingController();
 
@@ -23,6 +28,9 @@ class LoginViewModel extends ChangeNotifier {
   String? _passwordError;
   String? get passwordError => _passwordError;
 
+  String? _submitError;
+  String? get submitError => _submitError;
+
   void togglePasswordVisibility() {
     _obscurePassword = !_obscurePassword;
     notifyListeners();
@@ -34,21 +42,25 @@ class LoginViewModel extends ChangeNotifier {
   }
 
   void onEmailChanged(String _) {
-    if (_emailError != null) {
+    if (_emailError != null || _submitError != null) {
       _emailError = null;
+      _submitError = null;
       notifyListeners();
     }
   }
 
   void onPasswordChanged(String _) {
-    if (_passwordError != null) {
+    if (_passwordError != null || _submitError != null) {
       _passwordError = null;
+      _submitError = null;
       notifyListeners();
     }
   }
 
-  /// Memvalidasi input dan menjalankan proses masuk (placeholder UI-only).
-  bool submitLogin() {
+  /// Memvalidasi input dan mengirim request POST /api/login ke Mola Store API.
+  Future<bool> submitLogin() async {
+    if (_isSubmitting) return false;
+
     final email = emailController.text.trim();
     final password = passwordController.text;
 
@@ -56,9 +68,9 @@ class LoginViewModel extends ChangeNotifier {
     String? nextPasswordError;
 
     if (email.isEmpty) {
-      nextEmailError = 'Email atau nomor HP wajib diisi.';
-    } else if (!_isValidEmailOrPhone(email)) {
-      nextEmailError = 'Masukkan format email atau nomor HP yang valid.';
+      nextEmailError = 'Email wajib diisi.';
+    } else if (!_isValidEmail(email)) {
+      nextEmailError = 'Masukkan format email yang valid.';
     }
 
     if (password.isEmpty) {
@@ -69,22 +81,31 @@ class LoginViewModel extends ChangeNotifier {
 
     _emailError = nextEmailError;
     _passwordError = nextPasswordError;
+    _submitError = null;
 
     if (_emailError != null || _passwordError != null) {
       notifyListeners();
       return false;
     }
 
-    // TODO(auth): Hubungkan ke AuthRepository saat data layer diimplementasikan.
-    _isSubmitting = false;
+    _isSubmitting = true;
     notifyListeners();
-    return true;
+
+    try {
+      await _authRepository.login(email: email, password: password);
+      return true;
+    } on ApiException catch (e) {
+      _submitError = e.message;
+      return false;
+    } finally {
+      _isSubmitting = false;
+      notifyListeners();
+    }
   }
 
-  bool _isValidEmailOrPhone(String value) {
+  bool _isValidEmail(String value) {
     final emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
-    final phoneRegex = RegExp(r'^[0-9+][0-9\s-]{8,14}$');
-    return emailRegex.hasMatch(value) || phoneRegex.hasMatch(value);
+    return emailRegex.hasMatch(value);
   }
 
   @override
