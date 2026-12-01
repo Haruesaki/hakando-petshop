@@ -10,13 +10,15 @@ class ProfileDecorBackground extends StatelessWidget {
     return Positioned(
       top: -52,
       right: -58,
-      child: IgnorePointer(
-        child: Container(
-          width: 196,
-          height: 196,
-          decoration: const BoxDecoration(
-            color: AppColors.secondaryTint,
-            shape: BoxShape.circle,
+      child: ExcludeSemantics(
+        child: IgnorePointer(
+          child: Container(
+            width: 196,
+            height: 196,
+            decoration: const BoxDecoration(
+              color: AppColors.secondaryTint,
+              shape: BoxShape.circle,
+            ),
           ),
         ),
       ),

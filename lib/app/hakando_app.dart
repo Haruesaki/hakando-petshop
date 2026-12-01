@@ -14,7 +14,8 @@ class HakandoApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       initialRoute: AppRoutes.splash,
-      routes: AppRoutes.routes,
+      onGenerateInitialRoutes: AppRoutes.onGenerateInitialRoutes,
+      onGenerateRoute: AppRoutes.onGenerateRoute,
     );
   }
 }

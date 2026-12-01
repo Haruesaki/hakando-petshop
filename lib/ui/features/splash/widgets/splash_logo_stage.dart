@@ -46,29 +46,25 @@ class _SplashLogoStageState extends State<SplashLogoStage> {
   }
 
   void _initAnimations() {
+    // Logo inti & judul langsung tampil pada Frame 0 (opacity 1.0) agar selaras
+    // dengan native launch screen tanpa frame kosong.
     _logoScale = CurvedAnimation(
       parent: widget.entranceAnimation,
-      curve: const Interval(0.06, 0.44, curve: Curves.easeOutBack),
+      curve: const Interval(0.0, 0.45, curve: Curves.easeOutCubic),
     );
-    _logoFade = CurvedAnimation(
-      parent: widget.entranceAnimation,
-      curve: const Interval(0.06, 0.28, curve: Curves.easeOut),
-    );
+    _logoFade = const AlwaysStoppedAnimation<double>(1.0);
     _ringProgress = CurvedAnimation(
       parent: widget.entranceAnimation,
-      curve: const Interval(0.14, 0.62, curve: Curves.easeOutCubic),
+      curve: const Interval(0.0, 0.70, curve: Curves.easeOutCubic),
     );
     _orbitFade = CurvedAnimation(
       parent: widget.entranceAnimation,
-      curve: const Interval(0.24, 0.56, curve: Curves.easeOutCubic),
+      curve: const Interval(0.05, 0.55, curve: Curves.easeOutCubic),
     );
-    _titleReveal = CurvedAnimation(
-      parent: widget.entranceAnimation,
-      curve: const Interval(0.32, 0.62, curve: Curves.easeOutCubic),
-    );
+    _titleReveal = const AlwaysStoppedAnimation<double>(1.0);
     _taglineReveal = CurvedAnimation(
       parent: widget.entranceAnimation,
-      curve: const Interval(0.46, 0.76, curve: Curves.easeOutCubic),
+      curve: const Interval(0.12, 0.68, curve: Curves.easeOutCubic),
     );
   }
 
@@ -103,9 +99,9 @@ class _SplashLogoStageState extends State<SplashLogoStage> {
                     builder: (context, cachedLogoCard) {
                       final floatOffset =
                           math.sin(widget.ambientAnimation.value * 2 * math.pi) *
-                              4.5 *
+                              3.5 *
                               _logoFade.value;
-                      final scale = 0.68 + (0.32 * _logoScale.value);
+                      final scale = 0.96 + (0.04 * _logoScale.value);
 
                       return Transform.translate(
                         offset: Offset(0, floatOffset),
@@ -164,6 +160,7 @@ class _SplashLogoStageState extends State<SplashLogoStage> {
                     header: true,
                     child: Text(
                       'Hakando',
+                      textAlign: TextAlign.center,
                       style: AppTypography.h1.copyWith(
                         fontSize: 34,
                         letterSpacing: -0.35,

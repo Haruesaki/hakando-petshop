@@ -16,7 +16,7 @@ class LoginViewModel extends ChangeNotifier {
   bool _obscurePassword = true;
   bool get obscurePassword => _obscurePassword;
 
-  bool _rememberMe = true;
+  bool _rememberMe = false;
   bool get rememberMe => _rememberMe;
 
   bool _isSubmitting = false;
@@ -92,7 +92,11 @@ class LoginViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      await _authRepository.login(email: email, password: password);
+      await _authRepository.login(
+        email: email,
+        password: password,
+        rememberMe: _rememberMe,
+      );
       return true;
     } on ApiException catch (e) {
       _submitError = e.message;

@@ -1,4 +1,5 @@
 import '../../domain/models/user_profile.dart';
+import '../services/api_config.dart';
 
 /// DTO untuk mem-parsing respons JSON dari endpoint GET /api/profile.
 class UserProfileDto {
@@ -61,18 +62,11 @@ class UserProfileDto {
           'Pengguna Hakando',
       email: pickString([userMap['email'], profileMap['email']]) ?? '',
       phone: pickString([profileMap['phone'], userMap['phone']]),
-      avatarUrl: _resolveAvatarUrl(rawAvatar),
+      avatarUrl: ApiConfig.resolveStorageUrl(rawAvatar),
       address: pickString([profileMap['address'], userMap['address']]),
       city: pickString([profileMap['city'], userMap['city']]),
       province: pickString([profileMap['province'], userMap['province']]),
     );
-  }
-
-  static String? _resolveAvatarUrl(String? raw) {
-    if (raw == null || raw.isEmpty) return null;
-    if (raw.startsWith('http://') || raw.startsWith('https://')) return raw;
-    final cleanPath = raw.startsWith('/') ? raw.substring(1) : raw;
-    return 'https://mola.forloop.my.id/storage/$cleanPath';
   }
 
   UserProfile toDomain({required List<PetItem> existingPets}) {

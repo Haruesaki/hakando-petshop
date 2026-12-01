@@ -14,10 +14,14 @@ class SplashLoadingIndicator extends StatefulWidget {
     super.key,
     required this.entranceAnimation,
     required this.ambientAnimation,
+    this.statusText = 'Memverifikasi sesi Anda...',
+    this.isResolving = true,
   });
 
   final Animation<double> entranceAnimation;
   final Animation<double> ambientAnimation;
+  final String statusText;
+  final bool isResolving;
 
   @override
   State<SplashLoadingIndicator> createState() => _SplashLoadingIndicatorState();
@@ -31,8 +35,8 @@ class _SplashLoadingIndicatorState extends State<SplashLoadingIndicator> {
     super.initState();
     _fadeIn = CurvedAnimation(
       parent: widget.entranceAnimation,
-      curve: const Interval(0.54, 0.82, curve: Curves.easeOutCubic),
-    );
+      curve: const Interval(0.0, 0.40, curve: Curves.easeOutCubic),
+    ).drive(Tween<double>(begin: 0.65, end: 1.0));
   }
 
   @override
@@ -41,74 +45,116 @@ class _SplashLoadingIndicatorState extends State<SplashLoadingIndicator> {
     if (oldWidget.entranceAnimation != widget.entranceAnimation) {
       _fadeIn = CurvedAnimation(
         parent: widget.entranceAnimation,
-        curve: const Interval(0.54, 0.82, curve: Curves.easeOutCubic),
-      );
+        curve: const Interval(0.0, 0.40, curve: Curves.easeOutCubic),
+      ).drive(Tween<double>(begin: 0.65, end: 1.0));
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return RepaintBoundary(
-      child: FadeTransition(
-        opacity: _fadeIn,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: List.generate(4, (index) {
-                return Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 5),
-                  child: _WalkingPaw(
-                    ambientAnimation: widget.ambientAnimation,
-                    phaseOffset: index * 0.78,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ExcludeSemantics(
+            child: FadeTransition(
+              opacity: _fadeIn,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: List.generate(4, (index) {
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 5),
+                        child: _WalkingPaw(
+                          ambientAnimation: widget.ambientAnimation,
+                          phaseOffset: index * 0.78,
+                        ),
+                      );
+                    }),
                   ),
-                );
-              }),
-            ),
-            const SizedBox(height: 12),
-            Container(
-              width: 156,
-              height: 5,
-              clipBehavior: Clip.antiAlias,
-              decoration: BoxDecoration(
-                color: AppColors.secondaryTint,
-                borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
-              ),
-              child: AnimatedBuilder(
-                animation: widget.entranceAnimation,
-                builder: (context, cachedBar) {
-                  final progressSweep =
-                      ((widget.entranceAnimation.value - 0.12) / 0.88)
-                          .clamp(0.06, 1.0);
-                  return Transform.scale(
-                    alignment: Alignment.centerLeft,
-                    scaleX: progressSweep,
-                    child: cachedBar,
-                  );
-                },
-                child: Container(
-                  width: 156,
-                  height: 5,
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [AppColors.primary, AppColors.primaryCta],
+                  const SizedBox(height: 12),
+                  Container(
+                    width: 156,
+                    height: 5,
+                    clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(
+                      color: AppColors.secondaryTint,
+                      borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
+                      border: Border.all(
+                        color: AppColors.warmBorder,
+                        width: 0.5,
+                      ),
                     ),
-                    borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
+                    child: AnimatedBuilder(
+                      animation: Listenable.merge([
+                        widget.entranceAnimation,
+                        widget.ambientAnimation,
+                      ]),
+                      builder: (context, cachedBar) {
+                        final baseProgress =
+                            ((widget.entranceAnimation.value - 0.10) / 0.90)
+                                .clamp(0.08, 0.84);
+                        final pulse = widget.isResolving
+                            ? (0.06 *
+                                ((math.sin(widget.ambientAnimation.value *
+                                            2 *
+                                            math.pi) +
+                                        1) /
+                                    2))
+                            : 0.16;
+                        final progressSweep =
+                            (baseProgress + pulse).clamp(0.08, 1.0);
+                        return Transform.scale(
+                          alignment: Alignment.centerLeft,
+                          scaleX: progressSweep,
+                          child: cachedBar,
+                        );
+                      },
+                      child: Container(
+                        width: 156,
+                        height: 5,
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(
+                            colors: [
+                              AppColors.primaryCta,
+                              AppColors.primaryDark,
+                            ],
+                          ),
+                          borderRadius:
+                              BorderRadius.circular(AppSpacing.radiusFull),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Semantics(
+            container: true,
+            liveRegion: true,
+            label: widget.statusText,
+            child: ExcludeSemantics(
+              child: AnimatedSwitcher(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 220),
+                child: Text(
+                  widget.statusText,
+                  key: ValueKey(widget.statusText),
+                  textAlign: TextAlign.center,
+                  style: AppTypography.caption.copyWith(
+                    color: AppColors.mutedText,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
             ),
-            const SizedBox(height: 10),
-            Text(
-              'Menyiapkan pengalaman terbaik...',
-              style: AppTypography.caption.copyWith(
-                color: AppColors.mutedText,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

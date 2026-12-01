@@ -172,7 +172,6 @@ class _RememberMeCheckbox extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       checked: value,
-      excludeSemantics: true,
       label: 'Ingat saya',
       child: InkWell(
         onTap: onChanged,
@@ -184,42 +183,44 @@ class _RememberMeCheckbox extends StatelessWidget {
           ),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 2),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                AnimatedContainer(
-                  duration: MediaQuery.disableAnimationsOf(context)
-                      ? Duration.zero
-                      : const Duration(milliseconds: 140),
-                  width: 18,
-                  height: 18,
-                  decoration: BoxDecoration(
-                    color: value ? AppColors.primaryCta : AppColors.canvas,
-                    borderRadius: BorderRadius.circular(AppSpacing.radiusXs),
-                    border: Border.all(
-                      color:
-                          value ? AppColors.primaryCta : AppColors.inputBorder,
-                      width: 1.5,
+            child: ExcludeSemantics(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AnimatedContainer(
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 140),
+                    width: 18,
+                    height: 18,
+                    decoration: BoxDecoration(
+                      color: value ? AppColors.primaryCta : AppColors.canvas,
+                      borderRadius: BorderRadius.circular(AppSpacing.radiusXs),
+                      border: Border.all(
+                        color:
+                            value ? AppColors.primaryCta : AppColors.inputBorder,
+                        width: 1.5,
+                      ),
+                    ),
+                    alignment: Alignment.center,
+                    child: value
+                        ? SvgPicture.asset(
+                            'assets/icons/ic_check.svg',
+                            width: 12,
+                            height: 12,
+                            excludeFromSemantics: true,
+                          )
+                        : null,
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Text(
+                    'Ingat saya',
+                    style: AppTypography.label.copyWith(
+                      color: AppColors.mutedText,
                     ),
                   ),
-                  alignment: Alignment.center,
-                  child: value
-                      ? SvgPicture.asset(
-                          'assets/icons/ic_check.svg',
-                          width: 12,
-                          height: 12,
-                          excludeFromSemantics: true,
-                        )
-                      : null,
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Text(
-                  'Ingat saya',
-                  style: AppTypography.label.copyWith(
-                    color: AppColors.mutedText,
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

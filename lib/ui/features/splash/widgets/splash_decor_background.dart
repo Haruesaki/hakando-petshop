@@ -45,18 +45,20 @@ class _SplashDecorBackgroundState extends State<SplashDecorBackground> {
   void _initAnimations() {
     _blobEntrance = CurvedAnimation(
       parent: widget.entranceAnimation,
-      curve: const Interval(0.0, 0.38, curve: Curves.easeOutCubic),
+      curve: const Interval(0.0, 0.45, curve: Curves.easeOutCubic),
     );
     _ornamentEntrance = CurvedAnimation(
       parent: widget.entranceAnimation,
-      curve: const Interval(0.12, 0.52, curve: Curves.easeOutBack),
+      curve: const Interval(0.0, 0.55, curve: Curves.easeOutCubic),
     );
     _secondaryOrnamentEntrance = CurvedAnimation(
       parent: widget.entranceAnimation,
-      curve: const Interval(0.22, 0.64, curve: Curves.easeOutBack),
+      curve: const Interval(0.08, 0.68, curve: Curves.easeOutCubic),
     );
-    _glowLeftFade = _blobEntrance.drive(Tween<double>(begin: 0.0, end: 0.55));
-    _glowRightFade = _blobEntrance.drive(Tween<double>(begin: 0.0, end: 0.45));
+    _glowLeftFade =
+        _blobEntrance.drive(Tween<double>(begin: 0.30, end: 0.55));
+    _glowRightFade =
+        _blobEntrance.drive(Tween<double>(begin: 0.25, end: 0.45));
   }
 
   @override
@@ -168,10 +170,13 @@ class _SplashDecorBackgroundState extends State<SplashDecorBackground> {
                   baseAngle: -14 * math.pi / 180,
                   driftRadius: const Offset(5, -6),
                   phaseOffset: 2.3,
-                  child: SvgPicture.asset(
-                    'assets/icons/ic_promo_paw.svg',
-                    width: 20,
-                    height: 20,
+                  child: Opacity(
+                    opacity: 0.25,
+                    child: SvgPicture.asset(
+                      'assets/icons/ic_promo_paw.svg',
+                      width: 20,
+                      height: 20,
+                    ),
                   ),
                 ),
               ),
@@ -216,10 +221,13 @@ class _SplashDecorBackgroundState extends State<SplashDecorBackground> {
                   baseAngle: 18 * math.pi / 180,
                   driftRadius: const Offset(-5, 6),
                   phaseOffset: 3.6,
-                  child: SvgPicture.asset(
-                    'assets/icons/ic_promo_paw.svg',
-                    width: 18,
-                    height: 18,
+                  child: Opacity(
+                    opacity: 0.25,
+                    child: SvgPicture.asset(
+                      'assets/icons/ic_promo_paw.svg',
+                      width: 18,
+                      height: 18,
+                    ),
                   ),
                 ),
               ),

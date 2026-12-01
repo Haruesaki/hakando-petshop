@@ -69,21 +69,23 @@ class _HakandoPrimaryButtonState extends State<HakandoPrimaryButton> {
               vertical: 12,
             ),
             child: Center(
-              child: widget.isLoading
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.4,
-                        valueColor:
-                            AlwaysStoppedAnimation<Color>(AppColors.onCta),
+              child: ExcludeSemantics(
+                child: widget.isLoading
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.4,
+                          valueColor:
+                              AlwaysStoppedAnimation<Color>(AppColors.onCta),
+                        ),
+                      )
+                    : Text(
+                        widget.label,
+                        textAlign: TextAlign.center,
+                        style: AppTypography.buttonPrimary,
                       ),
-                    )
-                  : Text(
-                      widget.label,
-                      textAlign: TextAlign.center,
-                      style: AppTypography.buttonPrimary,
-                    ),
+              ),
             ),
           ),
         ),
@@ -102,7 +104,6 @@ class _HakandoPrimaryButtonState extends State<HakandoPrimaryButton> {
     return Semantics(
       button: true,
       enabled: _isEnabled,
-      excludeSemantics: true,
       label: widget.isLoading ? 'Memproses ${widget.label}' : widget.label,
       child: buttonBody,
     );

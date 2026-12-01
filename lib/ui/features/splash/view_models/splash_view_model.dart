@@ -1,48 +1,79 @@
 import 'package:flutter/foundation.dart';
 
 import '../../../../app/app_routes.dart';
-import '../../../../data/services/token_storage_service.dart';
+import '../../../../data/repositories/auth_repository.dart';
+import '../../../../domain/models/startup_session_result.dart';
 
-/// Mengelola durasi minimum tampil dan resolusi rute tujuan saat startup.
+/// Mengelola proses verifikasi token startup secara paralel saat Splash tampil.
 class SplashViewModel extends ChangeNotifier {
   SplashViewModel({
-    TokenStorageService? tokenStorage,
-    this.minimumDuration = const Duration(milliseconds: 3800),
-  }) : _tokenStorage = tokenStorage ?? TokenStorageService();
+    AuthRepository? authRepository,
+    this.minimumDuration = const Duration(milliseconds: 1000),
+  }) : _authRepository = authRepository ?? AuthRepository();
 
-  final TokenStorageService _tokenStorage;
+  final AuthRepository _authRepository;
+
+  /// Durasi tampil minimum setelah frame pertama digambar agar logo dan status
+  /// sempat terbaca nyaman sebelum berpindah layar.
   final Duration minimumDuration;
+
+  Future<StartupSessionResult>? _verificationFuture;
 
   bool _isResolving = false;
   bool get isResolving => _isResolving;
 
-  /// Menunggu animasi pembuka selesai sekaligus memeriksa ketersediaan token sesi.
+  StartupSessionResult? _sessionResult;
+  StartupSessionResult? get sessionResult => _sessionResult;
+
+  String _statusMessage = 'Memverifikasi sesi Anda...';
+  String get statusMessage => _statusMessage;
+
+  /// Memicu verifikasi token ke backend sedini mungkin (idempoten).
+  void beginBackendVerification() {
+    _verificationFuture ??= _verifySafely();
+  }
+
+  /// Menunggu durasi minimum tampil sekaligus menyelesaikan verifikasi backend.
   Future<String> resolveNextRoute() async {
     _isResolving = true;
+    _statusMessage = 'Memverifikasi sesi Anda...';
     notifyListeners();
+
+    beginBackendVerification();
 
     try {
       final results = await Future.wait<Object?>([
         Future<void>.delayed(minimumDuration),
-        _safeReadToken(),
+        _verificationFuture!,
       ]);
 
-      final token = results[1] as String?;
-      if (token != null && token.trim().isNotEmpty) {
-        return AppRoutes.profile;
+      final sessionResult = results[1] as StartupSessionResult;
+      _sessionResult = sessionResult;
+
+      switch (sessionResult.status) {
+        case StartupSessionStatus.authenticatedOnline:
+          _statusMessage = 'Sesi aktif. Menyiapkan profil...';
+          return AppRoutes.profile;
+        case StartupSessionStatus.authenticatedOffline:
+          _statusMessage = 'Mode offline aktif. Memuat profil...';
+          return AppRoutes.profile;
+        case StartupSessionStatus.unauthenticated:
+          _statusMessage = 'Mengarahkan ke halaman Masuk...';
+          return AppRoutes.login;
       }
-      return AppRoutes.login;
     } finally {
       _isResolving = false;
       notifyListeners();
     }
   }
 
-  Future<String?> _safeReadToken() async {
+  Future<StartupSessionResult> _verifySafely() async {
     try {
-      return await _tokenStorage.getToken();
+      return await _authRepository.verifyStartupSession();
     } catch (_) {
-      return null;
+      return const StartupSessionResult(
+        status: StartupSessionStatus.unauthenticated,
+      );
     }
   }
 }

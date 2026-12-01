@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/widgets/hakando_tap_scale.dart';
 
 class HakandoBottomNav extends StatelessWidget {
   const HakandoBottomNav({
@@ -23,6 +24,8 @@ class HakandoBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+
     return Container(
       decoration: const BoxDecoration(
         color: AppColors.surface,
@@ -43,46 +46,59 @@ class HakandoBottomNav extends StatelessWidget {
               final isSelected = index == currentIndex;
 
               return Expanded(
-                child: InkWell(
-                  onTap: () => onTap(index),
+                child: HakandoTapScale(
+                  pressedScale: 0.94,
+                  semanticLabel:
+                      '${item.label}, tab ${index + 1} dari ${_items.length}',
+                  isSelected: isSelected,
                   borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 18,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? AppColors.secondaryTint
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(
-                            AppSpacing.radiusFull,
+                  onTap: () => onTap(index),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minHeight: AppSpacing.minTouchTarget,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        AnimatedContainer(
+                          duration: disableAnimations
+                              ? Duration.zero
+                              : const Duration(milliseconds: 200),
+                          curve: Curves.easeOutCubic,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 18,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? AppColors.secondaryTint
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(
+                              AppSpacing.radiusFull,
+                            ),
+                          ),
+                          child: Icon(
+                            item.icon,
+                            size: 22,
+                            color: isSelected
+                                ? AppColors.primaryCta
+                                : AppColors.mutedText,
                           ),
                         ),
-                        child: Icon(
-                          item.icon,
-                          size: 22,
-                          color: isSelected
-                              ? AppColors.primaryCta
-                              : AppColors.mutedText,
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          item.label,
+                          style: AppTypography.caption.copyWith(
+                            fontWeight:
+                                isSelected ? FontWeight.w700 : FontWeight.w500,
+                            color: isSelected
+                                ? AppColors.primaryCta
+                                : AppColors.mutedText,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: AppSpacing.xs),
-                      Text(
-                        item.label,
-                        style: AppTypography.caption.copyWith(
-                          fontWeight:
-                              isSelected ? FontWeight.w700 : FontWeight.w500,
-                          color: isSelected
-                              ? AppColors.primaryCta
-                              : AppColors.mutedText,
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               );
