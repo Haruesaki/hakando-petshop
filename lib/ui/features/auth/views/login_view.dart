@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../../../../app/app_routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
@@ -82,14 +83,18 @@ class _LoginViewState extends State<LoginView> {
     if (!mounted) return;
 
     if (isSuccess) {
-      Navigator.of(context).pushReplacementNamed(
-        AppRoutes.profile,
-        arguments: ProfileRouteArguments(
-          userEmail: _viewModel.emailController.text.trim(),
-          isOffline: false,
-          isVerifiedOnline: true,
-        ),
-      );
+      if (_viewModel.isAdminLogin) {
+        Navigator.of(context).pushReplacementNamed(AppRoutes.adminHome);
+      } else {
+        Navigator.of(context).pushReplacementNamed(
+          AppRoutes.profile,
+          arguments: ProfileRouteArguments(
+            userEmail: _viewModel.emailController.text.trim(),
+            isOffline: false,
+            isVerifiedOnline: true,
+          ),
+        );
+      }
     } else if (_viewModel.submitError != null) {
       _showFeedback(_viewModel.submitError!);
     }

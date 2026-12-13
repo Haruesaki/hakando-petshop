@@ -31,6 +31,7 @@ class UserProfile {
     required this.email,
     required this.membershipLabel,
     required this.pets,
+    this.role = 'customer',
     this.phone,
     this.avatarUrl,
     this.address,
@@ -43,12 +44,22 @@ class UserProfile {
   final String email;
   final String membershipLabel;
   final List<PetItem> pets;
+  final String role;
   final String? phone;
   final String? avatarUrl;
   final String? address;
   final String? city;
   final String? province;
   final bool hasUnreadNotification;
+
+  bool get isAdmin {
+    final normalizedRole = role.trim().toLowerCase();
+    final normalizedEmail = email.trim().toLowerCase();
+    return normalizedRole == 'admin' ||
+        normalizedRole == 'superadmin' ||
+        normalizedRole == 'staff' ||
+        normalizedEmail.startsWith('admin@');
+  }
 
   String get initials {
     final parts = name.trim().split(RegExp(r'\s+'));
@@ -60,6 +71,7 @@ class UserProfile {
   Map<String, dynamic> toJson() => {
         'name': name,
         'email': email,
+        'role': role,
         'membership_label': membershipLabel,
         'pets': pets.map((pet) => pet.toJson()).toList(),
         'phone': phone,
@@ -72,16 +84,16 @@ class UserProfile {
 
   factory UserProfile.fromJson(Map<String, dynamic> json) {
     final rawPets = json['pets'];
-    final parsedPets = rawPets is List
-        ? rawPets
-            .whereType<Map<String, dynamic>>()
-            .map(PetItem.fromJson)
-            .toList()
-        : const <PetItem>[];
+    final parsedPets = [
+        if (rawPets is List)
+        for (final item in rawPets)
+        if (item is Map<String, dynamic>) PetItem.fromJson(item),
+        ];
 
     return UserProfile(
       name: (json['name'] ?? 'Pengguna Hakando').toString(),
       email: (json['email'] ?? '').toString(),
+      role: (json['role'] ?? 'customer').toString(),
       membershipLabel:
           (json['membership_label'] ?? 'Sahabat Hakando').toString(),
       pets: parsedPets,
@@ -97,6 +109,7 @@ class UserProfile {
   UserProfile copyWith({
     String? name,
     String? email,
+    String? role,
     String? membershipLabel,
     List<PetItem>? pets,
     String? phone,
@@ -109,6 +122,7 @@ class UserProfile {
     return UserProfile(
       name: name ?? this.name,
       email: email ?? this.email,
+      role: role ?? this.role,
       membershipLabel: membershipLabel ?? this.membershipLabel,
       pets: pets ?? this.pets,
       phone: phone ?? this.phone,

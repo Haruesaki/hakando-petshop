@@ -6,6 +6,7 @@ class UserProfileDto {
   const UserProfileDto({
     required this.name,
     required this.email,
+    this.role = 'customer',
     this.phone,
     this.avatarUrl,
     this.address,
@@ -15,6 +16,7 @@ class UserProfileDto {
 
   final String name;
   final String email;
+  final String role;
   final String? phone;
   final String? avatarUrl;
   final String? address;
@@ -22,7 +24,6 @@ class UserProfileDto {
   final String? province;
 
   factory UserProfileDto.fromJson(Map<String, dynamic> json) {
-    // Menangani variasi struktur pembungkus respons Laravel (root / data / data.user / data.profile).
     final root = json['data'] is Map<String, dynamic>
         ? json['data'] as Map<String, dynamic>
         : json;
@@ -53,6 +54,19 @@ class UserProfileDto {
       userMap['avatar'],
     ]);
 
+    final email = pickString([userMap['email'], profileMap['email']]) ?? '';
+    final isAdminFlag = userMap['is_admin'] == true ||
+        userMap['is_admin'] == 1 ||
+        root['is_admin'] == true;
+    final parsedRole = pickString([
+          userMap['role'],
+          profileMap['role'],
+          root['role'],
+        ]) ??
+        (isAdminFlag || email.toLowerCase().startsWith('admin@')
+            ? 'admin'
+            : 'customer');
+
     return UserProfileDto(
       name: pickString([
             profileMap['full_name'],
@@ -60,7 +74,8 @@ class UserProfileDto {
             profileMap['name'],
           ]) ??
           'Pengguna Hakando',
-      email: pickString([userMap['email'], profileMap['email']]) ?? '',
+      email: email,
+      role: parsedRole,
       phone: pickString([profileMap['phone'], userMap['phone']]),
       avatarUrl: ApiConfig.resolveStorageUrl(rawAvatar),
       address: pickString([profileMap['address'], userMap['address']]),
@@ -70,10 +85,13 @@ class UserProfileDto {
   }
 
   UserProfile toDomain({required List<PetItem> existingPets}) {
+    final isAdminRole = role.toLowerCase() == 'admin' ||
+        email.toLowerCase().startsWith('admin@');
     return UserProfile(
       name: name,
       email: email,
-      membershipLabel: 'Sahabat Hakando',
+      role: role,
+      membershipLabel: isAdminRole ? 'Admin Toko' : 'Sahabat Hakando',
       pets: existingPets,
       phone: phone,
       avatarUrl: avatarUrl,
