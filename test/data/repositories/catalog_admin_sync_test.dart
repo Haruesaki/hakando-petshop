@@ -4,6 +4,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hakando/data/repositories/admin_repository.dart';
 import 'package:hakando/data/repositories/catalog_repository.dart';
+import 'package:hakando/data/repositories/chat_repository.dart';
+import 'package:hakando/data/repositories/order_repository.dart';
 import 'package:hakando/data/services/api_client.dart';
 import 'package:hakando/data/services/auth_session_bus.dart';
 import 'package:hakando/data/services/cached_catalog_service.dart';
@@ -1358,6 +1360,39 @@ void main() {
       final prodDelOk = await repo.deleteProductAsync('10');
       expect(prodDelOk, isFalse);
       expect(repo.lastError, 'Akses ditolak');
+    });
+  });
+
+  group('Mode Kosong Pesanan & Chat pada Live API', () {
+    test('AdminRepository, OrderRepository, dan ChatRepository kosong saat enableRemoteApi: true dan aman saat dipakai', () {
+      final remoteAdmin = AdminRepository(enableRemoteApi: true);
+      expect(remoteAdmin.orders, isEmpty);
+      expect(remoteAdmin.chatThreads, isEmpty);
+
+      final localAdmin = AdminRepository(enableRemoteApi: false);
+      expect(localAdmin.orders, hasLength(3));
+      expect(localAdmin.chatThreads, hasLength(4));
+
+      final remoteOrders = OrderRepository(enableRemoteApi: true);
+      expect(remoteOrders.orders, isEmpty);
+
+      final localOrders = OrderRepository(enableRemoteApi: false);
+      expect(localOrders.orders, hasLength(3));
+
+      final remoteChats = ChatRepository(enableRemoteApi: true);
+      expect(remoteChats.threads, isEmpty);
+      final sellerThread = remoteChats.openSellerThread();
+      expect(sellerThread.id, 'thread-seller');
+      expect(remoteChats.threads, hasLength(1));
+
+      remoteChats.sendMessage(
+        threadId: 'thread-seller',
+        text: 'Apakah stok ready?',
+      );
+      expect(remoteChats.getThreadById('thread-seller').messages, isNotEmpty);
+
+      final localChats = ChatRepository(enableRemoteApi: false);
+      expect(localChats.threads, hasLength(4));
     });
   });
 }

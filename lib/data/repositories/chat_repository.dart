@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../domain/models/catalog_models.dart';
 import '../../domain/models/chat_models.dart';
+import '../services/api_config.dart';
 import 'catalog_repository.dart';
 
 /// Filter kategori daftar percakapan pada layar 13 - Daftar Chat.
@@ -19,12 +20,27 @@ class ChatRepository {
   ChatRepository({
     List<ChatThread>? initialThreads,
     CatalogRepository? catalogRepository,
+    bool? enableRemoteApi,
   }) : threadsListenable = ValueNotifier<List<ChatThread>>(
           List.unmodifiable(
-            initialThreads ??
-                _seedThreads(catalogRepository ?? CatalogRepository.shared),
+            _resolveInitialThreads(
+              initialThreads: initialThreads,
+              catalogRepository: catalogRepository,
+              enableRemoteApi: enableRemoteApi,
+            ),
           ),
         );
+
+  static List<ChatThread> _resolveInitialThreads({
+    List<ChatThread>? initialThreads,
+    CatalogRepository? catalogRepository,
+    bool? enableRemoteApi,
+  }) {
+    if (initialThreads != null) return initialThreads;
+    final isRemote = enableRemoteApi ?? ApiConfig.isConfigured;
+    if (isRemote) return const <ChatThread>[];
+    return _seedThreads(catalogRepository ?? CatalogRepository.shared);
+  }
 
   static final ChatRepository shared = ChatRepository();
 
@@ -45,9 +61,20 @@ class ChatRepository {
       threads.where((thread) => thread.unreadCount > 0).length;
 
   ChatThread getThreadById(String threadId) {
-    return threads.firstWhere(
-      (thread) => thread.id == threadId,
-      orElse: () => threads.first,
+    for (final thread in threads) {
+      if (thread.id == threadId) return thread;
+    }
+    if (threads.isNotEmpty) return threads.first;
+    return ChatThread(
+      id: threadId,
+      title: 'Hakando Official Store',
+      roleTag: 'Seller',
+      isOnline: true,
+      responseHint: 'Online • Siap membantu',
+      lastMessage: '',
+      lastTimeLabel: '',
+      unreadCount: 0,
+      messages: const [],
     );
   }
 
@@ -167,8 +194,11 @@ class ChatRepository {
   }
 
   void _replaceThread(ChatThread updated) {
+    final exists = threads.any((t) => t.id == updated.id);
     threadsListenable.value = List.unmodifiable(
-      threads.map((t) => t.id == updated.id ? updated : t),
+      exists
+          ? threads.map((t) => t.id == updated.id ? updated : t)
+          : [updated, ...threads],
     );
   }
 
@@ -180,10 +210,12 @@ class ChatRepository {
   }
 
   static List<ChatThread> _seedThreads(CatalogRepository catalog) {
-    final royalCanin = catalog.getAllProducts().firstWhere(
-          (p) => p.id == 'prod-1',
-          orElse: () => catalog.getAllProducts().first,
-        );
+    final products = catalog.getAllProducts();
+    if (products.isEmpty) return const <ChatThread>[];
+    final royalCanin = products.firstWhere(
+      (p) => p.id == 'prod-1',
+      orElse: () => products.first,
+    );
 
     return [
       ChatThread(

@@ -25,9 +25,13 @@ class AdminRepository extends ChangeNotifier {
         _isRemoteEnabled = enableRemoteApi ?? ApiConfig.isConfigured {
     _categories = List<AdminCategory>.from(_seedCategories);
     _products = List<AdminProduct>.from(_seedProducts);
-    _orders = List<AdminOrder>.from(_seedOrders);
+    _orders = _isRemoteEnabled
+        ? <AdminOrder>[]
+        : List<AdminOrder>.from(_seedOrders);
     _notifications = List<AdminNotificationItem>.from(_seedNotifications);
-    _chatThreads = List<AdminChatThread>.from(_seedChatThreads);
+    _chatThreads = _isRemoteEnabled
+        ? <AdminChatThread>[]
+        : List<AdminChatThread>.from(_seedChatThreads);
     _activities = List<AdminActivityLog>.from(_seedActivities);
   }
 
