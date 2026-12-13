@@ -30,24 +30,37 @@ class AuthRepository {
       email: email,
       password: password,
     );
+    return finalizeAuthSession(
+      json,
+      tokenStorage: _tokenStorage,
+      rememberMe: rememberMe,
+    );
+  }
+
+  /// Memvalidasi token lalu menyimpan sesi dan cache profil awal dari respons autentikasi.
+  static Future<AuthResponse> finalizeAuthSession(
+    JsonMap json, {
+    required TokenStorageService tokenStorage,
+    required bool rememberMe,
+  }) async {
     final authResponse = AuthResponse.fromJson(json);
 
     if (authResponse.token.isEmpty) {
       throw const ApiException('Token autentikasi tidak diterima dari server.');
     }
 
-    await _tokenStorage.saveSession(
+    await tokenStorage.saveSession(
       token: authResponse.token,
       rememberMe: rememberMe,
     );
 
     if (authResponse.user != null) {
       try {
-        await _tokenStorage.saveCachedProfile(
+        await tokenStorage.saveCachedProfile(
           authResponse.user!.toDomain(existingPets: const []),
         );
       } catch (_) {
-        // Abaikan error cache awal agar tidak menggagalkan proses login.
+        // Abaikan error cache awal agar tidak menggagalkan proses autentikasi.
       }
     }
 

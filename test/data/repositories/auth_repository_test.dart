@@ -10,21 +10,26 @@ import 'package:hakando/domain/models/startup_session_result.dart';
 import 'package:hakando/domain/models/user_profile.dart';
 
 class _FakeAuthApiService extends AuthApiService {
+  _FakeAuthApiService({this.loginResponse});
+
+  final JsonMap? loginResponse;
+
   @override
   Future<JsonMap> login({
     required String email,
     required String password,
   }) async {
-    return {
-      'success': true,
-      'data': {
-        'token': '14|sanctum-token-valid',
-        'user': {
-          'name': 'Budi Santoso',
-          'email': email,
-        },
-      },
-    };
+    return loginResponse ??
+        {
+          'success': true,
+          'data': {
+            'token': '14|sanctum-token-valid',
+            'user': {
+              'name': 'Budi Santoso',
+              'email': email,
+            },
+          },
+        };
   }
 
   @override
@@ -192,5 +197,37 @@ void main() {
     expect(result.isOffline, isTrue);
     expect(result.profile?.name, 'Budi Cache');
     expect(await storage.getToken(), 'valid-token');
+  });
+
+  test('login melempar ApiException saat token dari server kosong', () async {
+    final storage = TokenStorageService();
+    final repo = AuthRepository(
+      authApiService: _FakeAuthApiService(
+        loginResponse: {
+          'success': true,
+          'data': {
+            'token': '   ',
+            'user': {
+              'name': 'Budi Santoso',
+              'email': 'budi@example.com',
+            },
+          },
+        },
+      ),
+      tokenStorage: storage,
+      profileRepository: ProfileRepository(
+        profileApiService: _FakeProfileApiService(),
+        tokenStorage: storage,
+      ),
+    );
+
+    await expectLater(
+      repo.login(
+        email: 'budi@example.com',
+        password: 'password123',
+      ),
+      throwsA(isA<ApiException>()),
+    );
+    expect(await storage.getToken(), isNull);
   });
 }
