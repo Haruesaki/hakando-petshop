@@ -95,7 +95,7 @@ class ProfileOfflineBanner extends StatelessWidget {
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: isVerifying
-                    ? AppColors.primaryCta.withValues(alpha: 0.75)
+                    ? AppColors.primaryDark
                     : AppColors.primaryCta,
                 borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
               ),
@@ -135,7 +135,8 @@ class ProfileOfflineBanner extends StatelessWidget {
                       Flexible(
                         child: Text(
                           buttonLabel,
-                          maxLines: 1,
+                          textAlign: TextAlign.center,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: AppTypography.label.copyWith(
                             color: AppColors.onCta,

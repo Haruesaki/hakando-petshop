@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../theme/app_colors.dart';
+
 /// Pembungkus sentuh bergaya fluid interface dengan respons skala instan
 /// saat ditekan, fokus keyboard, umpan balik haptik, dan dukungan reduced-motion.
 class HakandoTapScale extends StatefulWidget {
@@ -14,6 +16,7 @@ class HakandoTapScale extends StatefulWidget {
     this.semanticLabel,
     this.semanticHint,
     this.isSelected,
+    this.isChecked,
     this.includeButtonSemantics = true,
   });
 
@@ -25,6 +28,7 @@ class HakandoTapScale extends StatefulWidget {
   final String? semanticLabel;
   final String? semanticHint;
   final bool? isSelected;
+  final bool? isChecked;
   final bool includeButtonSemantics;
 
   @override
@@ -68,8 +72,8 @@ class _HakandoTapScaleState extends State<HakandoTapScale> {
         decoration: BoxDecoration(
           borderRadius: widget.borderRadius ?? BorderRadius.circular(12),
           border: Border.all(
-            color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.7),
-            width: 2,
+            color: AppColors.ink,
+            width: 2.5,
           ),
         ),
         child: content,
@@ -117,7 +121,8 @@ class _HakandoTapScaleState extends State<HakandoTapScale> {
 
     if (widget.includeButtonSemantics) {
       content = Semantics(
-        button: true,
+        button: widget.isChecked == null,
+        checked: widget.isChecked,
         enabled: isEnabled,
         selected: widget.isSelected,
         label: widget.semanticLabel,

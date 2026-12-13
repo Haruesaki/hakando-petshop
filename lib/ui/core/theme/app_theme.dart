@@ -1,10 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'app_colors.dart';
 import 'app_typography.dart';
 
 /// Konfigurasi tema Material 3 utama untuk aplikasi Hakando.
 abstract final class AppTheme {
+  static SystemUiOverlayStyle get canvasOverlayStyle =>
+      SystemUiOverlayStyle.dark.copyWith(
+        statusBarColor: AppColors.canvas,
+        statusBarIconBrightness: Brightness.dark,
+        statusBarBrightness: Brightness.light,
+        systemNavigationBarColor: AppColors.canvas,
+        systemNavigationBarIconBrightness: Brightness.dark,
+      );
   static ThemeData get light {
     const colorScheme = ColorScheme(
       brightness: Brightness.light,
