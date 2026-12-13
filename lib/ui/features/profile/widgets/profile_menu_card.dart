@@ -76,7 +76,7 @@ class _MenuTile extends StatelessWidget {
         ? AppColors.dangerTint
         : (item.isLocked ? AppColors.divider : AppColors.secondaryTint);
     final iconColor = item.isDanger
-        ? AppColors.danger
+        ? AppColors.dangerDark
         : (item.isLocked ? AppColors.mutedText : AppColors.primaryCta);
     final textColor = item.isDanger
         ? AppColors.danger

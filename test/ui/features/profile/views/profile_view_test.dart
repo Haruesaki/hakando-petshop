@@ -12,6 +12,7 @@ import 'package:hakando/domain/models/user_profile.dart';
 import 'package:hakando/ui/core/theme/app_theme.dart';
 import 'package:hakando/ui/features/profile/view_models/profile_view_model.dart';
 import 'package:hakando/ui/features/profile/views/profile_view.dart';
+import 'package:hakando/ui/features/profile/widgets/profile_offline_banner.dart';
 
 class _FakeAuthRepository implements AuthRepository {
   _FakeAuthRepository(this.nextResult);
@@ -250,9 +251,149 @@ void main() {
       expect(find.text('Budi Santoso'), findsOneWidget);
       expect(find.text('Luna'), findsOneWidget);
       expect(find.text('Terverifikasi'), findsOneWidget);
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
       expect(tester.takeException(), isNull);
     } finally {
       semanticsHandle.dispose();
     }
+  });
+
+  testWidgets('Mode offline dan banner verifying memenuhi a11y contrast serta dialog tambah hewan memvalidasi inline',
+      (WidgetTester tester) async {
+    configureViewport(tester);
+    final semanticsHandle = tester.ensureSemantics();
+    try {
+      final fakeAuth = _FakeAuthRepository(
+        const StartupSessionResult(
+          status: StartupSessionStatus.authenticatedOnline,
+          profile: cachedProfile,
+        ),
+      );
+      final fakeConnectivity = _FakeConnectivityService();
+      addTearDown(fakeConnectivity.dispose);
+
+      final viewModel = ProfileViewModel(
+        initialProfile: cachedProfile,
+        initialOffline: true,
+        initialVerifiedOnline: false,
+        authRepository: fakeAuth,
+        connectivityService: fakeConnectivity,
+      );
+      addTearDown(viewModel.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: ProfileView(
+            initialProfile: cachedProfile,
+            initialOffline: true,
+            viewModel: viewModel,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: Center(
+              child: ProfileOfflineBanner(
+                isVerifying: true,
+                onRetryTap: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+
+      // Uji validasi inline pada dialog tambah hewan saat online.
+      final onlineVm = ProfileViewModel(
+        initialProfile: cachedProfile,
+        initialOffline: false,
+        initialVerifiedOnline: true,
+        authRepository: fakeAuth,
+        connectivityService: fakeConnectivity,
+      );
+      addTearDown(onlineVm.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: ProfileView(
+            initialProfile: cachedProfile,
+            initialOffline: false,
+            initialVerifiedOnline: true,
+            viewModel: onlineVm,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('+ Tambah'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Simpan'));
+      await tester.pump();
+
+      expect(
+        find.text('Nama hewan dan jenis/ras wajib diisi.'),
+        findsOneWidget,
+      );
+    } finally {
+      semanticsHandle.dispose();
+    }
+  });
+
+  testWidgets('Header Profil memakai aksi Chat dan menandai unread saat online',
+      (WidgetTester tester) async {
+    configureViewport(tester);
+    final fakeAuth = _FakeAuthRepository(
+      const StartupSessionResult(
+        status: StartupSessionStatus.authenticatedOnline,
+        profile: cachedProfile,
+      ),
+    );
+    final fakeConnectivity = _FakeConnectivityService();
+    addTearDown(fakeConnectivity.dispose);
+
+    final viewModel = ProfileViewModel(
+      initialProfile: cachedProfile,
+      initialOffline: false,
+      initialVerifiedOnline: true,
+      authRepository: fakeAuth,
+      connectivityService: fakeConnectivity,
+    );
+    addTearDown(viewModel.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        onGenerateRoute: AppRoutes.onGenerateRoute,
+        home: ProfileView(
+          initialProfile: cachedProfile,
+          initialOffline: false,
+          initialVerifiedOnline: true,
+          viewModel: viewModel,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final chatButton = find.bySemanticsLabel('Chat, ada pesan belum dibaca');
+    expect(chatButton, findsOneWidget);
+
+    await tester.tap(chatButton);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pesan & Chat'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Kembali'));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Chat'), findsOneWidget);
   });
 }

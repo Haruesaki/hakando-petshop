@@ -24,6 +24,7 @@ class HakandoPrimaryButton extends StatefulWidget {
 
 class _HakandoPrimaryButtonState extends State<HakandoPrimaryButton> {
   bool _isPressed = false;
+  bool _isFocused = false;
 
   bool get _isEnabled => widget.onPressed != null && !widget.isLoading;
 
@@ -54,8 +55,13 @@ class _HakandoPrimaryButtonState extends State<HakandoPrimaryButton> {
         onTapDown: (_) => _setPressed(true),
         onTapUp: (_) => _setPressed(false),
         onTapCancel: () => _setPressed(false),
+        onFocusChange: (focused) {
+          if (_isFocused != focused) {
+            setState(() => _isFocused = focused);
+          }
+        },
         borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-        focusColor: AppColors.onCta.withValues(alpha: 0.24),
+        focusColor: AppColors.primaryDark.withValues(alpha: 0.35),
         splashColor: AppColors.onCta.withValues(alpha: 0.14),
         highlightColor: AppColors.primaryCtaHover.withValues(alpha: 0.35),
         child: ConstrainedBox(
@@ -69,6 +75,7 @@ class _HakandoPrimaryButtonState extends State<HakandoPrimaryButton> {
               vertical: 12,
             ),
             child: Center(
+              heightFactor: 1.0,
               child: ExcludeSemantics(
                 child: widget.isLoading
                     ? const SizedBox(
@@ -91,6 +98,17 @@ class _HakandoPrimaryButtonState extends State<HakandoPrimaryButton> {
         ),
       ),
     );
+
+    if (_isFocused && _isEnabled) {
+      buttonBody = DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+          border: Border.all(color: AppColors.ink, width: 2.5),
+        ),
+        child: buttonBody,
+      );
+    }
 
     if (!disableAnimations) {
       buttonBody = AnimatedScale(

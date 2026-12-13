@@ -1,8 +1,22 @@
 import 'package:flutter/material.dart';
 
+import '../data/repositories/catalog_repository.dart';
+import '../domain/models/catalog_models.dart';
 import '../domain/models/startup_session_result.dart';
+import '../domain/models/transaction_models.dart';
 import '../domain/models/user_profile.dart';
 import '../ui/features/auth/views/login_view.dart';
+import '../ui/features/auth/views/register_view.dart';
+import '../ui/features/cart/views/cart_view.dart';
+import '../ui/features/cart/views/checkout_view.dart';
+import '../ui/features/chat/views/chat_list_view.dart';
+import '../ui/features/chat/views/chat_room_view.dart';
+import '../ui/features/home/views/home_view.dart';
+import '../ui/features/mall/views/category_detail_view.dart';
+import '../ui/features/mall/views/mall_view.dart';
+import '../ui/features/mall/views/product_detail_view.dart';
+import '../ui/features/mall/views/search_view.dart';
+import '../ui/features/orders/views/orders_view.dart';
 import '../ui/features/profile/views/profile_view.dart';
 import '../ui/features/splash/views/splash_view.dart';
 
@@ -40,10 +54,62 @@ class ProfileRouteArguments {
   final Duration? transitionDuration;
 }
 
+/// Argumen rute untuk membuka layar 14 - Detail Kategori.
+class CategoryDetailRouteArguments {
+  const CategoryDetailRouteArguments({required this.categoryId});
+
+  final String categoryId;
+}
+
+/// Argumen rute untuk membuka layar 08 - Detail Barang.
+class ProductDetailRouteArguments {
+  const ProductDetailRouteArguments({required this.product});
+
+  final ProductItem product;
+}
+
+/// Argumen rute untuk membuka layar 12 - Checkout.
+class CheckoutRouteArguments {
+  const CheckoutRouteArguments({this.directItems});
+
+  final List<CartItem>? directItems;
+}
+
+/// Argumen rute untuk membuka layar 07 - Pesanan.
+class OrdersRouteArguments {
+  const OrdersRouteArguments({this.initialFilter});
+
+  final OrderStatus? initialFilter;
+}
+
+/// Argumen rute untuk membuka layar 11 - Chat Seller.
+class ChatRoomRouteArguments {
+  const ChatRoomRouteArguments({
+    this.threadId = 'thread-seller',
+    this.product,
+    this.orderId,
+  });
+
+  final String threadId;
+  final ProductItem? product;
+  final String? orderId;
+}
+
 /// Daftar nama route dan generator navigasi aplikasi Hakando.
 abstract final class AppRoutes {
   static const String splash = '/';
   static const String login = '/login';
+  static const String register = '/register';
+  static const String home = '/home';
+  static const String mall = '/mall';
+  static const String categoryDetail = '/category-detail';
+  static const String search = '/search';
+  static const String productDetail = '/product-detail';
+  static const String cart = '/cart';
+  static const String checkout = '/checkout';
+  static const String orders = '/orders';
+  static const String chats = '/chats';
+  static const String chatRoom = '/chat-room';
   static const String profile = '/profile';
 
   /// Memastikan setiap startup aplikasi maupun refresh browser selalu melewati
@@ -62,8 +128,63 @@ abstract final class AppRoutes {
   static Map<String, WidgetBuilder> get routes => {
         splash: (_) => const SplashView(),
         login: _buildLogin,
+        register: (_) => const RegisterView(),
+        home: (_) => const HomeView(),
+        mall: (_) => const MallView(),
+        categoryDetail: _buildCategoryDetail,
+        search: (_) => const SearchView(),
+        productDetail: _buildProductDetail,
+        cart: (_) => const CartView(),
+        checkout: _buildCheckout,
+        orders: _buildOrders,
+        chats: (_) => const ChatListView(),
+        chatRoom: _buildChatRoom,
         profile: _buildProfile,
       };
+
+  static Widget _buildCheckout(BuildContext context) {
+    final args = ModalRoute.of(context)?.settings.arguments;
+    final directItems = args is CheckoutRouteArguments ? args.directItems : null;
+    return CheckoutView(directItems: directItems);
+  }
+
+  static Widget _buildOrders(BuildContext context) {
+    final args = ModalRoute.of(context)?.settings.arguments;
+    final filter = args is OrdersRouteArguments
+        ? args.initialFilter
+        : (args is OrderStatus ? args : null);
+    return OrdersView(initialFilter: filter);
+  }
+
+  static Widget _buildChatRoom(BuildContext context) {
+    final args = ModalRoute.of(context)?.settings.arguments;
+    if (args is ChatRoomRouteArguments) {
+      return ChatRoomView(
+        threadId: args.threadId,
+        initialProduct: args.product,
+        orderId: args.orderId,
+      );
+    }
+    return const ChatRoomView();
+  }
+
+  static Widget _buildCategoryDetail(BuildContext context) {
+    final args = ModalRoute.of(context)?.settings.arguments;
+    final categoryId = args is CategoryDetailRouteArguments
+        ? args.categoryId
+        : (args is String ? args : 'kucing');
+    return CategoryDetailView(categoryId: categoryId);
+  }
+
+  static Widget _buildProductDetail(BuildContext context) {
+    final args = ModalRoute.of(context)?.settings.arguments;
+    final product = args is ProductDetailRouteArguments
+        ? args.product
+        : (args is ProductItem
+            ? args
+            : CatalogRepository.shared.getAllProducts().first);
+    return ProductDetailView(product: product);
+  }
 
   static Widget _buildLogin(BuildContext context) {
     final args = ModalRoute.of(context)?.settings.arguments;
