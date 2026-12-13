@@ -47,3 +47,7 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Environment config files (keep example template only)
+env/*.json
+!env/env.example.json

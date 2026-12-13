@@ -12,10 +12,17 @@ typedef HeaderMap = Map<String, String>;
 
 /// Exception khusus untuk error komunikasi atau validasi dari REST API.
 class ApiException implements Exception {
-  const ApiException(this.message, {this.statusCode});
+  const ApiException(
+    this.message, {
+    this.statusCode,
+    this.isNetworkError = false,
+  });
 
   final String message;
   final int? statusCode;
+  final bool isNetworkError;
+
+  bool get isUnauthorized => statusCode == 401;
 
   @override
   String toString() => message;
@@ -26,11 +33,17 @@ class ApiClient {
   ApiClient({
     http.Client? httpClient,
     TokenStorageService? tokenStorage,
+    String? baseUrl,
+    String? apiKey,
   })  : _httpClient = httpClient ?? http.Client(),
-        _tokenStorage = tokenStorage ?? TokenStorageService();
+        _tokenStorage = tokenStorage ?? TokenStorageService(),
+        _baseUrl = baseUrl ?? ApiConfig.normalizedBaseUrl,
+        _apiKey = apiKey ?? ApiConfig.apiKey;
 
   final http.Client _httpClient;
   final TokenStorageService _tokenStorage;
+  final String _baseUrl;
+  final String _apiKey;
 
   Future<JsonMap> get(
     String path, {
@@ -38,7 +51,7 @@ class ApiClient {
   }) async {
     return _send(
       () async => _httpClient.get(
-        Uri.parse('${ApiConfig.baseUrl}$path'),
+        _buildUri(path),
         headers: await _buildHeaders(requiresAuth: requiresAuth),
       ),
     );
@@ -51,7 +64,7 @@ class ApiClient {
   }) async {
     return _send(
       () async => _httpClient.post(
-        Uri.parse('${ApiConfig.baseUrl}$path'),
+        _buildUri(path),
         headers: await _buildHeaders(requiresAuth: requiresAuth),
         body: body != null ? jsonEncode(body) : null,
       ),
@@ -65,16 +78,27 @@ class ApiClient {
   }) async {
     return _send(
       () async => _httpClient.put(
-        Uri.parse('${ApiConfig.baseUrl}$path'),
+        _buildUri(path),
         headers: await _buildHeaders(requiresAuth: requiresAuth),
         body: body != null ? jsonEncode(body) : null,
       ),
     );
   }
 
+  Uri _buildUri(String path) {
+    if (_baseUrl.trim().isEmpty || _apiKey.trim().isEmpty) {
+      ApiConfig.ensureConfigured();
+    }
+    return Uri.parse('$_baseUrl$path');
+  }
+
   Future<HeaderMap> _buildHeaders({required bool requiresAuth}) async {
+    if (_baseUrl.trim().isEmpty || _apiKey.trim().isEmpty) {
+      ApiConfig.ensureConfigured();
+    }
+
     if (!requiresAuth) {
-      return ApiConfig.defaultHeaders();
+      return ApiConfig.defaultHeaders(apiKeyOverride: _apiKey);
     }
 
     final token = await _tokenStorage.getToken();
@@ -84,7 +108,7 @@ class ApiClient {
         statusCode: 401,
       );
     }
-    return ApiConfig.defaultHeaders(token: token);
+    return ApiConfig.defaultHeaders(token: token, apiKeyOverride: _apiKey);
   }
 
   Future<JsonMap> _send(
@@ -107,10 +131,17 @@ class ApiClient {
     } on SocketException {
       throw const ApiException(
         'Tidak dapat terhubung ke server. Periksa koneksi internet Anda.',
+        isNetworkError: true,
       );
     } on TimeoutException {
       throw const ApiException(
         'Waktu koneksi habis. Silakan coba beberapa saat lagi.',
+        isNetworkError: true,
+      );
+    } on http.ClientException {
+      throw const ApiException(
+        'Koneksi ke server terputus. Periksa jaringan Anda.',
+        isNetworkError: true,
       );
     } catch (e) {
       throw ApiException('Terjadi kesalahan tak terduga: $e');

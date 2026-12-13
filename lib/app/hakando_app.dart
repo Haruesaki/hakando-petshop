@@ -13,8 +13,9 @@ class HakandoApp extends StatelessWidget {
       title: 'Hakando',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
-      initialRoute: AppRoutes.login,
-      routes: AppRoutes.routes,
+      initialRoute: AppRoutes.splash,
+      onGenerateInitialRoutes: AppRoutes.onGenerateInitialRoutes,
+      onGenerateRoute: AppRoutes.onGenerateRoute,
     );
   }
 }

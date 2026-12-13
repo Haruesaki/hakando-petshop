@@ -14,10 +14,14 @@ class LoginView extends StatefulWidget {
   const LoginView({
     super.key,
     this.viewModel,
+    this.initialNotice,
   });
 
   /// Opsional untuk injeksi pada pengujian widget.
   final LoginViewModel? viewModel;
+
+  /// Pesan pengingat sesi (mis. sesi 12 jam habis / token ditolak server).
+  final String? initialNotice;
 
   @override
   State<LoginView> createState() => _LoginViewState();
@@ -32,6 +36,14 @@ class _LoginViewState extends State<LoginView> {
     super.initState();
     _ownsViewModel = widget.viewModel == null;
     _viewModel = widget.viewModel ?? LoginViewModel();
+
+    final notice = widget.initialNotice;
+    if (notice != null && notice.trim().isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _showFeedback(notice);
+      });
+    }
   }
 
   @override
@@ -68,7 +80,11 @@ class _LoginViewState extends State<LoginView> {
     if (isSuccess) {
       Navigator.of(context).pushReplacementNamed(
         AppRoutes.profile,
-        arguments: _viewModel.emailController.text.trim(),
+        arguments: ProfileRouteArguments(
+          userEmail: _viewModel.emailController.text.trim(),
+          isOffline: false,
+          isVerifiedOnline: true,
+        ),
       );
     } else if (_viewModel.submitError != null) {
       _showFeedback(_viewModel.submitError!);

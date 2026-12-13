@@ -9,6 +9,20 @@ class PetItem {
   final String id;
   final String name;
   final String breed;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'breed': breed,
+      };
+
+  factory PetItem.fromJson(Map<String, dynamic> json) {
+    return PetItem(
+      id: (json['id'] ?? '').toString(),
+      name: (json['name'] ?? '').toString(),
+      breed: (json['breed'] ?? '').toString(),
+    );
+  }
 }
 
 class UserProfile {
@@ -41,6 +55,43 @@ class UserProfile {
     if (parts.isEmpty || parts.first.isEmpty) return 'HK';
     if (parts.length == 1) return parts.first[0].toUpperCase();
     return '${parts.first[0]}${parts[1][0]}'.toUpperCase();
+  }
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'email': email,
+        'membership_label': membershipLabel,
+        'pets': pets.map((pet) => pet.toJson()).toList(),
+        'phone': phone,
+        'avatar_url': avatarUrl,
+        'address': address,
+        'city': city,
+        'province': province,
+        'has_unread_notification': hasUnreadNotification,
+      };
+
+  factory UserProfile.fromJson(Map<String, dynamic> json) {
+    final rawPets = json['pets'];
+    final parsedPets = rawPets is List
+        ? rawPets
+            .whereType<Map<String, dynamic>>()
+            .map(PetItem.fromJson)
+            .toList()
+        : const <PetItem>[];
+
+    return UserProfile(
+      name: (json['name'] ?? 'Pengguna Hakando').toString(),
+      email: (json['email'] ?? '').toString(),
+      membershipLabel:
+          (json['membership_label'] ?? 'Sahabat Hakando').toString(),
+      pets: parsedPets,
+      phone: json['phone']?.toString(),
+      avatarUrl: json['avatar_url']?.toString(),
+      address: json['address']?.toString(),
+      city: json['city']?.toString(),
+      province: json['province']?.toString(),
+      hasUnreadNotification: json['has_unread_notification'] as bool? ?? true,
+    );
   }
 
   UserProfile copyWith({

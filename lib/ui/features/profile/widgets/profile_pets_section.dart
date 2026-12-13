@@ -4,6 +4,7 @@ import '../../../../domain/models/user_profile.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/widgets/hakando_tap_scale.dart';
 
 class ProfilePetsSection extends StatelessWidget {
   const ProfilePetsSection({
@@ -11,11 +12,13 @@ class ProfilePetsSection extends StatelessWidget {
     required this.pets,
     required this.onAddTap,
     required this.onPetTap,
+    this.isLocked = false,
   });
 
   final List<PetItem> pets;
   final VoidCallback onAddTap;
   final ValueChanged<PetItem> onPetTap;
+  final bool isLocked;
 
   @override
   Widget build(BuildContext context) {
@@ -25,54 +28,87 @@ class ProfilePetsSection extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              'Hewan Peliharaan Saya',
-              style: AppTypography.title.copyWith(fontSize: 15),
+            Expanded(
+              child: Text(
+                'Hewan Peliharaan Saya',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: AppTypography.title.copyWith(fontSize: 15),
+              ),
             ),
-            InkWell(
-              onTap: onAddTap,
-              borderRadius: BorderRadius.circular(AppSpacing.sm),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                child: Text(
-                  '+ Tambah',
-                  style: AppTypography.label.copyWith(
-                    color: AppColors.primaryCta,
-                    fontWeight: FontWeight.w700,
+            const SizedBox(width: AppSpacing.sm),
+            Flexible(
+              child: HakandoTapScale(
+                pressedScale: 0.94,
+                semanticLabel: 'Tambah hewan peliharaan',
+                semanticHint:
+                    isLocked ? 'Terkunci saat mode offline' : null,
+                onTap: onAddTap,
+                borderRadius: BorderRadius.circular(AppSpacing.sm),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minWidth: AppSpacing.minTouchTarget,
+                    minHeight: AppSpacing.minTouchTarget,
+                  ),
+                  child: Center(
+                    widthFactor: 1.0,
+                    heightFactor: 1.0,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Text(
+                        '+ Tambah',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.label.copyWith(
+                          color: isLocked
+                              ? AppColors.mutedText
+                              : AppColors.primaryCta,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: AppSpacing.xs),
         if (pets.length <= 2)
-          Row(
-            children: [
-              for (int i = 0; i < pets.length; i++) ...[
-                Expanded(
-                  child: _PetCard(
-                    pet: pets[i],
-                    onTap: () => onPetTap(pets[i]),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (int i = 0; i < pets.length; i++) ...[
+                  Expanded(
+                    child: _PetCard(
+                      pet: pets[i],
+                      onTap: () => onPetTap(pets[i]),
+                    ),
                   ),
-                ),
-                if (i < pets.length - 1) const SizedBox(width: 12),
+                  if (i < pets.length - 1) const SizedBox(width: 12),
+                ],
               ],
-            ],
+            ),
           )
         else
-          SizedBox(
-            height: 68,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: pets.length,
-              separatorBuilder: (context, index) => const SizedBox(width: 12),
-              itemBuilder: (context, index) => SizedBox(
-                width: 176,
-                child: _PetCard(
-                  pet: pets[index],
-                  onTap: () => onPetTap(pets[index]),
-                ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (int i = 0; i < pets.length; i++) ...[
+                    SizedBox(
+                      width: 176,
+                      child: _PetCard(
+                        pet: pets[i],
+                        onTap: () => onPetTap(pets[i]),
+                      ),
+                    ),
+                    if (i < pets.length - 1) const SizedBox(width: 12),
+                  ],
+                ],
               ),
             ),
           ),
@@ -92,16 +128,19 @@ class _PetCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.surface,
-      borderRadius: BorderRadius.circular(AppSpacing.radiusMd + 2),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppSpacing.radiusMd + 2),
+    final radius = BorderRadius.circular(AppSpacing.radiusMd + 2);
+    return HakandoTapScale(
+      pressedScale: 0.96,
+      borderRadius: radius,
+      semanticLabel: '${pet.name}, ${pet.breed}',
+      onTap: onTap,
+      child: Material(
+        color: AppColors.surface,
+        borderRadius: radius,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppSpacing.radiusMd + 2),
+            borderRadius: radius,
             border: Border.all(color: AppColors.warmBorder),
           ),
           child: Row(
@@ -130,7 +169,6 @@ class _PetCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTypography.label.copyWith(
-                        fontSize: 14,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -140,9 +178,8 @@ class _PetCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTypography.captionSmall.copyWith(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w400,
                         color: AppColors.mutedText,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ],

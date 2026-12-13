@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/widgets/hakando_tap_scale.dart';
 
 class ProfileMenuItemData {
   const ProfileMenuItemData({
@@ -10,12 +11,14 @@ class ProfileMenuItemData {
     required this.icon,
     required this.onTap,
     this.isDanger = false,
+    this.isLocked = false,
   });
 
   final String title;
   final IconData icon;
   final VoidCallback onTap;
   final bool isDanger;
+  final bool isLocked;
 }
 
 /// Kartu daftar menu akun dan aksi keluar pada layar Profil.
@@ -69,16 +72,31 @@ class _MenuTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final iconBg =
-        item.isDanger ? AppColors.dangerTint : AppColors.secondaryTint;
-    final iconColor = item.isDanger ? AppColors.danger : AppColors.primaryCta;
-    final textColor = item.isDanger ? AppColors.danger : AppColors.ink;
-    final chevronColor = item.isDanger ? AppColors.danger : AppColors.mutedText;
+    final iconBg = item.isDanger
+        ? AppColors.dangerTint
+        : (item.isLocked ? AppColors.divider : AppColors.secondaryTint);
+    final iconColor = item.isDanger
+        ? AppColors.danger
+        : (item.isLocked ? AppColors.mutedText : AppColors.primaryCta);
+    final textColor = item.isDanger
+        ? AppColors.danger
+        : (item.isLocked ? AppColors.mutedText : AppColors.ink);
+    final trailingIcon = item.isLocked
+        ? Icons.lock_outline_rounded
+        : Icons.chevron_right_rounded;
+    final trailingColor = item.isDanger
+        ? AppColors.danger
+        : AppColors.mutedText;
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: item.onTap,
+    return HakandoTapScale(
+      pressedScale: 0.985,
+      semanticLabel: item.title,
+      semanticHint: item.isLocked ? 'Terkunci saat mode offline' : null,
+      onTap: item.onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          minHeight: AppSpacing.minTouchTarget,
+        ),
         child: Padding(
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.md,
@@ -106,9 +124,9 @@ class _MenuTile extends StatelessWidget {
                 ),
               ),
               Icon(
-                Icons.chevron_right_rounded,
-                size: 21,
-                color: chevronColor,
+                trailingIcon,
+                size: item.isLocked ? 18 : 21,
+                color: trailingColor,
               ),
             ],
           ),

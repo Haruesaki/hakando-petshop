@@ -21,8 +21,11 @@ abstract final class AppColors {
   static const Color onCta = Color(0xFFFFFFFF);
 
   static const Color danger = Color(0xFFDC2626);
+  static const Color dangerDark = Color(0xFF991B1B);
   static const Color dangerTint = Color(0xFFFEE2E2);
   static const Color success = Color(0xFF16A34A);
+  static const Color successDark = Color(0xFF166534);
+  static const Color successTint = Color(0xFFDCFCE7);
 
   /// Bayangan halus kartu permukaan: rgba(124, 45, 18, 0.07) / #7C2D1212.
   static const Color cardShadow = Color(0x127C2D12);
