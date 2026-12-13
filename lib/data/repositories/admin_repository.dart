@@ -18,6 +18,7 @@ class AdminRepository extends ChangeNotifier {
     NotificationApiService? notificationApiService,
     HistoryApiService? historyApiService,
     bool? enableRemoteApi,
+    this._storeCategoryPrefix = 'hdk',
   })  : _providedCatalogApiService = catalogApiService,
         _providedNotificationApiService = notificationApiService,
         _providedHistoryApiService = historyApiService,
@@ -42,6 +43,7 @@ class AdminRepository extends ChangeNotifier {
   final NotificationApiService? _providedNotificationApiService;
   final HistoryApiService? _providedHistoryApiService;
   final bool _isRemoteEnabled;
+  final String _storeCategoryPrefix;
 
   late final CatalogApiService _catalogApiService =
       _providedCatalogApiService ?? CatalogApiService();
@@ -351,8 +353,8 @@ class AdminRepository extends ChangeNotifier {
     _lastError = null;
     notifyListeners();
 
-    PaginatedCategoriesDto? fetchedCategories;
-    PaginatedProductsDto? fetchedProducts;
+    List<AdminCategory>? fetchedCategories;
+    List<AdminProduct>? fetchedProducts;
     PaginatedNotificationsDto? fetchedNotifications;
     PaginatedHistoriesDto? fetchedHistories;
 
@@ -360,16 +362,51 @@ class AdminRepository extends ChangeNotifier {
       await Future.wait<void>([
         () async {
           try {
-            fetchedCategories = await _catalogApiService.getCategories();
-          } on ApiException catch (e) {
-            _lastError ??= e.message;
-          } catch (e) {
-            _lastError ??= e.toString();
-          }
-        }(),
-        () async {
-          try {
-            fetchedProducts = await _catalogApiService.getProducts();
+            final allCategories = await _catalogApiService.getAllCategories();
+            final storeCategories = CatalogApiService.filterStoreCategories(
+              allCategories,
+              storePrefix: _storeCategoryPrefix,
+            );
+            fetchedCategories = storeCategories.isEmpty
+                ? const []
+                : storeCategories.map(_mapCategoryDto).toList(growable: false);
+
+            if (storeCategories.isEmpty) {
+              fetchedProducts = const [];
+              return;
+            }
+
+            final collectedProducts = <AdminProduct>[];
+            final seenProductIds = <int>{};
+            const maxPagesPerCategory = 5;
+
+            for (final cat in storeCategories) {
+              var page = 1;
+              while (page <= maxPagesPerCategory) {
+                final pageResult =
+                    await _catalogApiService.getProductsByCategory(
+                  cat.id,
+                  page: page,
+                );
+                for (final dto in pageResult.items) {
+                  if (seenProductIds.add(dto.id)) {
+                    collectedProducts.add(
+                      _mapProductDto(
+                        dto,
+                        fallbackCategoryId: cat.id.toString(),
+                        fallbackCategoryName: cat.name,
+                      ),
+                    );
+                  }
+                }
+                if (!pageResult.pagination.hasNextPage) {
+                  break;
+                }
+                page++;
+              }
+            }
+
+            fetchedProducts = List<AdminProduct>.unmodifiable(collectedProducts);
           } on ApiException catch (e) {
             _lastError ??= e.message;
           } catch (e) {
@@ -402,15 +439,11 @@ class AdminRepository extends ChangeNotifier {
       ]);
 
       if (fetchedCategories != null) {
-        _categories = fetchedCategories!.items
-            .map(_mapCategoryDto)
-            .toList(growable: false);
+        _categories = fetchedCategories!;
       }
 
       if (fetchedProducts != null) {
-        _products = fetchedProducts!.items
-            .map(_mapProductDto)
-            .toList(growable: false);
+        _products = fetchedProducts!;
       }
 
       if (fetchedNotifications != null) {

@@ -175,7 +175,7 @@ void main() {
                   {
                     'id': 11,
                     'name': 'Nutrisi Anabul',
-                    'slug': 'makanan-kucing',
+                    'slug': 'hdk',
                     'description': 'Pilihan bergizi',
                     'image_url': 'https://example.invalid/cat-broken.png',
                     'is_active': true,
@@ -187,7 +187,7 @@ void main() {
               200,
             );
           }
-          if (request.url.path == '/api/products') {
+          if (request.url.path == '/api/products/category/11') {
             return http.Response(
               jsonEncode({
                 'success': true,
@@ -204,7 +204,7 @@ void main() {
                     'category': {
                       'id': 11,
                       'name': 'Nutrisi Anabul',
-                      'slug': 'makanan-kucing',
+                      'slug': 'hdk',
                     },
                   },
                 ],

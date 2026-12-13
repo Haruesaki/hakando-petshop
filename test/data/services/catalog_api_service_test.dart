@@ -1056,5 +1056,41 @@ void main() {
 
       expect(requestCount, 0);
     });
+
+    test('getAllCategories menyisir semua halaman serta filterStoreCategories mengisolasi HDK', () async {
+      final service = createService((request) async {
+        final page = int.tryParse(request.url.queryParameters['page'] ?? '1') ?? 1;
+        if (page == 1) {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': [
+                {'id': 13, 'name': 'Hampers', 'slug': 'rte-hampers', 'is_active': true},
+                {'id': 14, 'name': 'HDK', 'slug': 'hdk', 'is_active': true},
+              ],
+              'pagination': {'current_page': 1, 'per_page': 2, 'total': 3, 'last_page': 2},
+            }),
+            200,
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'data': [
+              {'id': 14, 'name': 'HDK', 'slug': 'hdk', 'is_active': true},
+              {'id': 15, 'name': 'HDK Pasir', 'slug': 'hdk-pasir', 'is_active': true},
+            ],
+            'pagination': {'current_page': 2, 'per_page': 2, 'total': 3, 'last_page': 2},
+          }),
+          200,
+        );
+      });
+
+      final all = await service.getAllCategories();
+      expect(all.map((c) => c.id).toList(), [13, 14, 15]);
+
+      final storeOnly = CatalogApiService.filterStoreCategories(all);
+      expect(storeOnly.map((c) => c.id).toList(), [14, 15]);
+    });
   });
 }

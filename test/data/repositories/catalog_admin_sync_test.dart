@@ -130,49 +130,62 @@ void main() {
       expect(repo.cartCount, 2);
     });
 
-    test('hydrateFromApi, loadMoreProducts, filterProducts, dan searchProductsRemote memuat data API beserta imageUrl', () async {
+    test('hydrateFromApi, loadMoreProducts, filterProducts, dan searchProductsRemote mengisolasi kategori HDK lintas halaman', () async {
       final requestedPaths = <String>[];
       final repo = buildCatalogRepo((request) async {
         requestedPaths.add('${request.method} ${request.url.path}?${request.url.query}');
 
         if (request.url.path == '/api/categories') {
+          final page = int.tryParse(request.url.queryParameters['page'] ?? '1') ?? 1;
+          if (page == 1) {
+            return http.Response(
+              jsonEncode({
+                'success': true,
+                'data': [
+                  {
+                    'id': 7,
+                    'name': 'Cakes',
+                    'slug': 'rte-cakes',
+                    'is_active': true,
+                  },
+                ],
+                'pagination': {
+                  'current_page': 1,
+                  'per_page': 10,
+                  'total': 2,
+                  'last_page': 2,
+                },
+              }),
+              200,
+            );
+          }
           return http.Response(
             jsonEncode({
               'success': true,
               'data': [
                 {
-                  'id': 11,
-                  'name': 'Makanan Kucing',
-                  'slug': 'makanan-kucing',
-                  'description': 'Nutrisi harian anabul',
+                  'id': 14,
+                  'name': 'HDK',
+                  'slug': 'hdk',
+                  'description': 'Kelompok Hakando',
                   'image_url':
-                      'https://mola.forloop.my.id/storage/categories/cat-food.png',
-                  'is_active': true,
-                  'products_count': 6,
-                },
-                {
-                  'id': 12,
-                  'name': 'Pasir Wangi',
-                  'slug': 'pasir-litter',
-                  'description': 'Pasir gumpal bebas debu',
-                  'image_url':
-                      'https://mola.forloop.my.id/storage/categories/litter.png',
+                      'https://mola.forloop.my.id/storage/categories/hdk.png',
                   'is_active': true,
                   'products_count': 3,
                 },
               ],
               'pagination': {
-                'current_page': 1,
+                'current_page': 2,
                 'per_page': 10,
                 'total': 2,
-                'last_page': 1,
+                'last_page': 2,
               },
             }),
             200,
           );
         }
 
-        if (request.url.path == '/api/products') {
+        if (request.url.path == '/api/products/category/14') {
           final page = int.tryParse(request.url.queryParameters['page'] ?? '1') ?? 1;
           if (page == 1) {
             return http.Response(
@@ -182,13 +195,13 @@ void main() {
                   {
                     'id': 101,
                     'category': {
-                      'id': 11,
-                      'name': 'Makanan Kucing',
-                      'slug': 'makanan-kucing',
+                      'id': 14,
+                      'name': 'HDK',
+                      'slug': 'hdk',
                     },
                     'name': 'Mola Salmon Kibbles 2kg',
                     'slug': 'mola-salmon-kibbles-2kg',
-                    'sku': 'ML-FD-101',
+                    'sku': 'HDK-FD-101',
                     'description': 'Pakan premium salmon',
                     'price': '185000.00',
                     'stock': 14,
@@ -199,13 +212,13 @@ void main() {
                   {
                     'id': 102,
                     'category': {
-                      'id': 12,
-                      'name': 'Pasir Wangi',
-                      'slug': 'pasir-litter',
+                      'id': 14,
+                      'name': 'HDK',
+                      'slug': 'hdk',
                     },
                     'name': 'Pasir Tofu Matcha',
                     'slug': 'pasir-tofu-matcha',
-                    'sku': 'ML-LT-102',
+                    'sku': 'HDK-LT-102',
                     'price': 55000,
                     'stock': 0,
                     'is_active': true,
@@ -232,13 +245,13 @@ void main() {
                 {
                   'id': 102,
                   'category': {
-                    'id': 12,
-                    'name': 'Pasir Wangi',
-                    'slug': 'pasir-litter',
+                    'id': 14,
+                    'name': 'HDK',
+                    'slug': 'hdk',
                   },
                   'name': 'Pasir Tofu Matcha',
                   'slug': 'pasir-tofu-matcha',
-                  'sku': 'ML-LT-102',
+                  'sku': 'HDK-LT-102',
                   'price': 55000,
                   'stock': 0,
                   'is_active': true,
@@ -246,13 +259,13 @@ void main() {
                 {
                   'id': 103,
                   'category': {
-                    'id': 11,
-                    'name': 'Makanan Kucing',
-                    'slug': 'makanan-kucing',
+                    'id': 14,
+                    'name': 'HDK',
+                    'slug': 'hdk',
                   },
                   'name': 'Snack Tuna Creamy',
                   'slug': 'snack-tuna-creamy',
-                  'sku': 'ML-FD-103',
+                  'sku': 'HDK-FD-103',
                   'price': 28000,
                   'stock': 20,
                   'is_active': true,
@@ -273,6 +286,7 @@ void main() {
 
         if (request.url.path == '/api/products/search') {
           expect(request.url.queryParameters['keyword'], 'salmon');
+          expect(request.url.queryParameters['category_id'], '14');
           return http.Response(
             jsonEncode({
               'success': true,
@@ -281,13 +295,13 @@ void main() {
                 {
                   'id': 101,
                   'category': {
-                    'id': 11,
-                    'name': 'Makanan Kucing',
-                    'slug': 'makanan-kucing',
+                    'id': 14,
+                    'name': 'HDK',
+                    'slug': 'hdk',
                   },
                   'name': 'Mola Salmon Kibbles 2kg',
                   'slug': 'mola-salmon-kibbles-2kg',
-                  'sku': 'ML-FD-101',
+                  'sku': 'HDK-FD-101',
                   'price': 185000,
                   'stock': 14,
                   'is_active': true,
@@ -320,16 +334,14 @@ void main() {
       expect(versions, [1]);
 
       final categories = repo.getCategories();
-      expect(categories, hasLength(2));
-      expect(categories[0].id, '11');
-      expect(categories[0].name, 'Makanan Kucing');
-      expect(categories[0].iconAsset, 'assets/icons/ic_cat_makanan.svg');
+      expect(categories, hasLength(1));
+      expect(categories.single.id, '14');
+      expect(categories.single.name, 'HDK');
       expect(
-        categories[0].imageUrl,
-        'https://mola.forloop.my.id/storage/categories/cat-food.png',
+        categories.single.imageUrl,
+        'https://mola.forloop.my.id/storage/categories/hdk.png',
       );
-      expect(categories[1].iconAsset, 'assets/icons/ic_cat_pasir.svg');
-      expect(repo.getCategoryById('12').name, 'Pasir Wangi');
+      expect(repo.getCategoryById('14').name, 'HDK');
 
       expect(repo.getAllProducts(), hasLength(2));
       expect(repo.getAllProducts().first.price, 185000);
@@ -345,18 +357,66 @@ void main() {
       expect(versions, [1, 2]);
       expect(repo.getAllProducts().map((p) => p.id).toList(), ['101', '102', '103']);
       expect(repo.hasMoreRemoteProducts, isFalse);
+      expect(
+        requestedPaths,
+        contains('GET /api/products/category/14?page=2'),
+      );
 
-      final filteredCat11 = repo.filterProducts(categoryId: '11');
-      expect(filteredCat11.map((p) => p.id).toList(), containsAll(['101', '103']));
-      expect(filteredCat11, hasLength(2));
+      final filteredCat14 = repo.filterProducts(categoryId: '14');
+      expect(filteredCat14.map((p) => p.id).toList(), containsAll(['101', '102', '103']));
+      expect(filteredCat14, hasLength(3));
 
       final searchResults = await repo.searchProductsRemote('  salmon  ');
       expect(searchResults, hasLength(1));
       expect(searchResults.single.id, '101');
       expect(
-        requestedPaths.any((entry) => entry.startsWith('GET /api/products/search')),
+        requestedPaths.any(
+          (entry) =>
+              entry.startsWith('GET /api/products/search') &&
+              entry.contains('category_id=14'),
+        ),
         isTrue,
       );
+    });
+
+    test('hydrateFromApi menampilkan daftar kosong bersih saat kategori HDK punya 0 produk di server', () async {
+      final repo = buildCatalogRepo((request) async {
+        if (request.url.path == '/api/categories') {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': [
+                {'id': 14, 'name': 'HDK', 'slug': 'hdk', 'is_active': true},
+                {'id': 13, 'name': 'Hampers', 'slug': 'rte-hampers', 'is_active': true},
+              ],
+            }),
+            200,
+          );
+        }
+        if (request.url.path == '/api/products/category/14') {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': [],
+              'pagination': {
+                'current_page': 1,
+                'per_page': 10,
+                'total': 0,
+                'last_page': 1,
+              },
+            }),
+            200,
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+
+      await repo.hydrateFromApi();
+
+      expect(repo.catalogError, isNull);
+      expect(repo.getCategories().map((c) => c.id).toList(), ['14']);
+      expect(repo.getAllProducts(), isEmpty);
+      expect(repo.filterProducts(), isEmpty);
     });
 
     test('hydrateFromApi menjaga fallback seed lokal dan mengisi catalogError saat request gagal', () async {
@@ -736,19 +796,25 @@ void main() {
               'data': [
                 {
                   'id': 1,
-                  'name': 'Makanan Kucing',
-                  'slug': 'makanan-kucing',
+                  'name': 'HDK',
+                  'slug': 'hdk',
                   'description': 'Nutrisi harian',
                   'image_url':
                       'https://mola.forloop.my.id/storage/categories/cat.png',
                   'is_active': true,
                   'products_count': 7,
                 },
+                {
+                  'id': 2,
+                  'name': 'Elektronik',
+                  'slug': 'elektronik',
+                  'is_active': true,
+                },
               ],
               'pagination': {
                 'current_page': 1,
                 'per_page': 10,
-                'total': 1,
+                'total': 2,
                 'last_page': 1,
               },
             }),
@@ -756,7 +822,8 @@ void main() {
           );
         }
 
-        if (request.method == 'GET' && request.url.path == '/api/products') {
+        if (request.method == 'GET' &&
+            request.url.path == '/api/products/category/1') {
           return http.Response(
             jsonEncode({
               'success': true,
@@ -765,8 +832,8 @@ void main() {
                   'id': 20,
                   'category': {
                     'id': 1,
-                    'name': 'Makanan Kucing',
-                    'slug': 'makanan-kucing',
+                    'name': 'HDK',
+                    'slug': 'hdk',
                   },
                   'name': 'Royal Canin Hair 2kg',
                   'slug': 'royal-canin-hair-2kg',
@@ -863,7 +930,7 @@ void main() {
 
       expect(repo.categories, hasLength(1));
       expect(repo.categories.single.id, '1');
-      expect(repo.categories.single.slug, 'makanan-kucing');
+      expect(repo.categories.single.slug, 'hdk');
       expect(repo.categories.single.extraProductCount, 7);
       expect(
         repo.categories.single.imageUrl,
@@ -903,20 +970,20 @@ void main() {
             jsonEncode({
               'success': true,
               'data': [
-                {'id': 5, 'name': 'Vitamin', 'slug': 'vitamin', 'is_active': true},
+                {'id': 5, 'name': 'HDK Vitamin', 'slug': 'hdk-vitamin', 'is_active': true},
               ],
             }),
             200,
           );
         }
-        if (request.url.path == '/api/products') {
+        if (request.url.path == '/api/products/category/5') {
           return http.Response(
             jsonEncode({
               'success': true,
               'data': [
                 {
                   'id': 55,
-                  'category': {'id': 5, 'name': 'Vitamin', 'slug': 'vitamin'},
+                  'category': {'id': 5, 'name': 'HDK Vitamin', 'slug': 'hdk-vitamin'},
                   'name': 'Omega Plus',
                   'slug': 'omega-plus',
                   'sku': 'VIT-55',

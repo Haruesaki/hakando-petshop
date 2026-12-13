@@ -206,14 +206,16 @@ void main() {
   }
 
   AdminRepository buildAdminRepo(
-    Future<http.Response> Function(http.Request request) handler,
-  ) {
+    Future<http.Response> Function(http.Request request) handler, {
+    String storeCategoryPrefix = 'hdk',
+  }) {
     final apiClient = buildApiClient(handler);
     return AdminRepository(
       catalogApiService: CatalogApiService(apiClient: apiClient),
       notificationApiService: NotificationApiService(apiClient: apiClient),
       historyApiService: HistoryApiService(apiClient: apiClient),
       enableRemoteApi: true,
+      storeCategoryPrefix: storeCategoryPrefix,
     );
   }
 
@@ -244,7 +246,7 @@ void main() {
                   {
                     'id': 1,
                     'name': 'Makanan Kucing',
-                    'slug': 'makanan-kucing',
+                    'slug': 'hdk',
                     'description': 'Nutrisi harian',
                     'is_active': true,
                   },
@@ -253,7 +255,8 @@ void main() {
               200,
             );
           }
-          if (request.method == 'GET' && request.url.path == '/api/products') {
+          if (request.method == 'GET' &&
+              request.url.path == '/api/products/category/1') {
             return http.Response(
               jsonEncode({
                 'success': true,
@@ -327,7 +330,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(recorded, contains('GET /api/categories'));
-        expect(recorded, contains('GET /api/products'));
+        expect(recorded, contains('GET /api/products/category/1'));
         expect(recorded, contains('GET /api/histories'));
         expect(find.text('Pasir Wangi 5L'), findsOneWidget);
         expect(find.text('Sinkronisasi • Stok toko diperiksa'), findsOneWidget);
@@ -361,7 +364,7 @@ void main() {
                   {
                     'id': 1,
                     'name': 'Makanan Kucing',
-                    'slug': 'makanan-kucing',
+                    'slug': 'hdk',
                     'description': 'Nutrisi harian',
                     'image_url':
                         'https://mola.forloop.my.id/storage/categories/cat.png',
@@ -373,7 +376,8 @@ void main() {
               200,
             );
           }
-          if (request.method == 'GET' && request.url.path == '/api/products') {
+          if (request.method == 'GET' &&
+              request.url.path == '/api/products/category/1') {
             return http.Response(jsonEncode({'success': true, 'data': []}), 200);
           }
           if (request.method == 'GET' &&
@@ -502,7 +506,7 @@ void main() {
                   {
                     'id': 3,
                     'name': 'Aksesoris',
-                    'slug': 'aksesoris',
+                    'slug': 'hdk',
                     'is_active': true,
                   },
                 ],
@@ -510,7 +514,8 @@ void main() {
               200,
             );
           }
-          if (request.method == 'GET' && request.url.path == '/api/products') {
+          if (request.method == 'GET' &&
+              request.url.path == '/api/products/category/3') {
             return http.Response(
               jsonEncode({
                 'success': true,
@@ -620,10 +625,116 @@ void main() {
         await tester.tap(find.text('Simpan Produk'));
         await tester.pumpAndSettle();
 
+        expect(recorded, contains('GET /api/products/category/3'));
         expect(recorded, contains('POST /api/products'));
         expect(capturedProductJson?['sku'], 'HRN-001');
         expect(capturedProductJson?['category_id'], 3);
         expect(find.text('Harness Kucing S'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'AdminProductFormView memilih kategori HDK secara default saat daftar berisi kategori lain dan HDK',
+      (WidgetTester tester) async {
+        configureViewport(tester);
+        Map<String, dynamic>? capturedProductJson;
+
+        final repo = buildAdminRepo(
+          (request) async {
+            if (request.method == 'GET' &&
+                request.url.path == '/api/categories') {
+              return http.Response(
+                jsonEncode({
+                  'success': true,
+                  'data': [
+                    {
+                      'id': 10,
+                      'name': 'Makanan Umum',
+                      'slug': 'makanan-umum',
+                      'is_active': true,
+                    },
+                    {
+                      'id': 20,
+                      'name': 'HDK',
+                      'slug': 'hdk',
+                      'is_active': true,
+                    },
+                  ],
+                }),
+                200,
+              );
+            }
+            if (request.method == 'GET' &&
+                request.url.path.startsWith('/api/products/category/')) {
+              return http.Response(jsonEncode({'success': true, 'data': []}), 200);
+            }
+            if (request.method == 'GET' &&
+                request.url.path == '/api/notifications') {
+              return http.Response(jsonEncode({'success': true, 'data': []}), 200);
+            }
+            if (request.method == 'GET' &&
+                request.url.path == '/api/histories') {
+              return http.Response(jsonEncode({'success': true, 'data': []}), 200);
+            }
+            if (request.method == 'POST' && request.url.path == '/api/products') {
+              capturedProductJson =
+                  jsonDecode(request.body) as Map<String, dynamic>;
+              return http.Response(
+                jsonEncode({
+                  'success': true,
+                  'data': {
+                    'id': 88,
+                    'category': {'id': 20, 'name': 'HDK'},
+                    'name': 'Snack HDK',
+                    'slug': 'snack-hdk',
+                    'sku': 'HDK-088',
+                    'price': 35000,
+                    'stock': 10,
+                    'weight': 0.5,
+                    'is_active': true,
+                  },
+                }),
+                201,
+              );
+            }
+            return http.Response('Not found', 404);
+          },
+          storeCategoryPrefix: '',
+        );
+
+        await repo.syncFromApi();
+        final vm = AdminProductsViewModel(repository: repo);
+        addTearDown(vm.dispose);
+
+        await tester.pumpWidget(
+          wrapScreen(AdminProductFormView(viewModel: vm)),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('HDK'), findsOneWidget);
+
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Royal Canin Hair & Skin 2kg'),
+          'Snack HDK',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextField, 'HK-FD-001'),
+          'HDK-088',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextField, '245000'),
+          '35000',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextField, '25'),
+          '10',
+        );
+
+        await tester.tap(find.text('Simpan Produk'));
+        await tester.pumpAndSettle();
+
+        expect(capturedProductJson, isNotNull);
+        expect(capturedProductJson?['category_id'], 20);
       },
     );
 

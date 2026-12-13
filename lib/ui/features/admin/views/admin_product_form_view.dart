@@ -68,10 +68,20 @@ class _AdminProductFormViewState extends State<AdminProductFormView> {
     _descController = TextEditingController(text: p?.description ?? '');
 
     final categories = _viewModel.categories;
-    _selectedCategoryId = p?.categoryId ??
-        (categories.isNotEmpty ? categories.first.id : 'cat-makanan-kucing');
+    _selectedCategoryId = p?.categoryId ?? _resolveDefaultCategoryId(categories);
     _isActive = p?.isActive ?? true;
     _selectedPhotoName = p?.imageName;
+  }
+
+  String _resolveDefaultCategoryId(List<AdminCategory> categories) {
+    if (categories.isEmpty) return 'cat-makanan-kucing';
+    final hdkCategory = categories.where((c) {
+      final slug = c.slug?.trim().toLowerCase();
+      return slug == 'hdk' ||
+          (slug?.startsWith('hdk-') ?? false) ||
+          c.name.trim().toUpperCase() == 'HDK';
+    }).firstOrNull;
+    return hdkCategory?.id ?? categories.first.id;
   }
 
   @override
@@ -298,7 +308,9 @@ class _AdminProductFormViewState extends State<AdminProductFormView> {
           final categories = _viewModel.categories;
           if (categories.every((c) => c.id != _selectedCategoryId) &&
               categories.isNotEmpty) {
-            _selectedCategoryId = categories.first.id;
+            _selectedCategoryId = _isEditMode
+                ? categories.first.id
+                : _resolveDefaultCategoryId(categories);
           }
           final dropdownValue = categories.any((c) => c.id == _selectedCategoryId)
               ? _selectedCategoryId

@@ -10,6 +10,7 @@ import '../services/api_client.dart';
 import '../services/api_config.dart';
 import '../services/cached_catalog_service.dart';
 import '../services/cart_sync_service.dart';
+import '../services/catalog_api_service.dart';
 import '../services/token_storage_service.dart';
 
 /// Sumber data katalog lokal & sinkronisasi Mola Store API untuk Beranda, Mall,
@@ -24,6 +25,7 @@ class CatalogRepository {
     CartSyncService? cartSyncService,
     TokenStorageService? tokenStorage,
     bool? enableRemoteApi,
+    String storeCategoryPrefix = 'hdk',
   })  : _cartItems = List<CartItem>.from(
           initialCartItems ?? _seedInitialCartItems(initialCartCount),
         ),
@@ -35,6 +37,7 @@ class CatalogRepository {
         _providedCartSyncService = cartSyncService,
         _providedTokenStorage = tokenStorage,
         _isRemoteEnabled = enableRemoteApi ?? ApiConfig.isConfigured,
+        _storeCategoryPrefix = storeCategoryPrefix.trim(),
         cartCountListenable = ValueNotifier<int>(initialCartCount) {
     final total = _computeCartCount(_cartItems);
     cartItemsListenable =
@@ -138,6 +141,7 @@ class CatalogRepository {
   final CartSyncService? _providedCartSyncService;
   final TokenStorageService? _providedTokenStorage;
   final bool _isRemoteEnabled;
+  final String _storeCategoryPrefix;
 
   late final CachedCatalogService _cachedCatalogService =
       _providedCachedCatalogService ?? CachedCatalogService();
@@ -154,6 +158,9 @@ class CatalogRepository {
   final List<String> _recentSearches;
   PromoVoucher? _appliedVoucher = availableVouchers.first;
 
+  bool _hasHydratedRemoteCatalog = false;
+  List<CategoryDto> _storeCategories = const [];
+  int? _primaryStoreCategoryId;
   List<CategoryItem> _remoteCategories = const [];
   List<ProductItem> _remoteProducts = const [];
   PaginationDto? _remotePagination;
@@ -217,24 +224,67 @@ class CatalogRepository {
     _catalogError = null;
 
     try {
-      final results = await Future.wait<Object>([
-        _cachedCatalogService.getCategories(forceRefresh: forceRefresh),
-        _cachedCatalogService.getProducts(
+      final allCategories = await _cachedCatalogService.getAllCategories(
+        forceRefresh: forceRefresh,
+      );
+      final matched = CatalogApiService.filterStoreCategories(
+        allCategories,
+        storePrefix: _storeCategoryPrefix,
+      );
+
+      _storeCategories = matched;
+      _remoteCategories = matched.map(_mapCategoryDto).toList(growable: false);
+
+      if (matched.isEmpty) {
+        _primaryStoreCategoryId = null;
+        _remoteProducts = const [];
+        _remotePagination = null;
+        _hasHydratedRemoteCatalog = true;
+        _catalogError =
+            'Kategori $_storeCategoryPrefix belum ditemukan di server.';
+        catalogVersionListenable.value++;
+        return;
+      }
+
+      if (matched.length == 1) {
+        final primaryCategory = matched.first;
+        _primaryStoreCategoryId = primaryCategory.id;
+        final result = await _cachedCatalogService.getProductsByCategory(
+          primaryCategory.id,
           page: 1,
           forceRefresh: forceRefresh,
+        );
+        _remoteProducts = result.items
+            .map(_mapProductDto)
+            .toList(growable: false);
+        _remotePagination = result.pagination;
+        _hasHydratedRemoteCatalog = true;
+        catalogVersionListenable.value++;
+        return;
+      }
+
+      _primaryStoreCategoryId = null;
+      final categoryResults = await Future.wait(
+        matched.map(
+          (cat) => _cachedCatalogService.getProductsByCategory(
+            cat.id,
+            page: 1,
+            forceRefresh: forceRefresh,
+          ),
         ),
-      ]);
-
-      final categoriesResult = results[0] as PaginatedCategoriesDto;
-      final productsResult = results[1] as PaginatedProductsDto;
-
-      _remoteCategories = categoriesResult.items
-          .map(_mapCategoryDto)
-          .toList(growable: false);
-      _remoteProducts = productsResult.items
-          .map(_mapProductDto)
-          .toList(growable: false);
-      _remotePagination = productsResult.pagination;
+      );
+      final seenIds = <int>{};
+      final combinedProducts = <ProductItem>[];
+      for (final result in categoryResults) {
+        for (final dto in result.items) {
+          if (seenIds.add(dto.id)) {
+            combinedProducts.add(_mapProductDto(dto));
+          }
+        }
+      }
+      _remoteProducts = List<ProductItem>.unmodifiable(combinedProducts);
+      _remotePagination = null;
+      _hasHydratedRemoteCatalog = true;
       catalogVersionListenable.value++;
     } on ApiException catch (e) {
       _catalogError = e.message;
@@ -247,9 +297,11 @@ class CatalogRepository {
 
   /// Memuat halaman produk berikutnya dari API apabila tersedia.
   Future<void> loadMoreProducts() async {
+    final storeCategoryId = _primaryStoreCategoryId;
     if (!_isRemoteEnabled ||
         _isLoadingMoreProducts ||
-        !hasMoreRemoteProducts) {
+        !hasMoreRemoteProducts ||
+        storeCategoryId == null) {
       return;
     }
 
@@ -258,7 +310,10 @@ class CatalogRepository {
     _catalogError = null;
 
     try {
-      final result = await _cachedCatalogService.getProducts(page: nextPage);
+      final result = await _cachedCatalogService.getProductsByCategory(
+        storeCategoryId,
+        page: nextPage,
+      );
       final existingIds = _remoteProducts.map((p) => p.id).toSet();
       final appended = result.items
           .map(_mapProductDto)
@@ -289,10 +344,30 @@ class CatalogRepository {
 
     _catalogError = null;
     try {
+      if (!_hasHydratedRemoteCatalog) {
+        await hydrateFromApi();
+      }
+      if (_storeCategories.isEmpty) {
+        return const [];
+      }
+
+      if (_primaryStoreCategoryId != null) {
+        final result = await _cachedCatalogService.searchProducts(
+          keyword: trimmed,
+          categoryId: _primaryStoreCategoryId,
+        );
+        return result.items.map(_mapProductDto).toList(growable: false);
+      }
+
+      final allowedCategoryIds =
+          _storeCategories.map((c) => c.id.toString()).toSet();
       final result = await _cachedCatalogService.searchProducts(
         keyword: trimmed,
       );
-      return result.items.map(_mapProductDto).toList(growable: false);
+      return result.items
+          .map(_mapProductDto)
+          .where((item) => allowedCategoryIds.contains(item.categoryId))
+          .toList(growable: false);
     } on ApiException catch (e) {
       _catalogError = e.message;
       return filterProducts(query: trimmed);
@@ -754,7 +829,7 @@ class CatalogRepository {
   List<PromoBannerItem> getPromoBanners() => _promoBanners;
 
   List<CategoryItem> getCategories() {
-    if (_remoteCategories.isNotEmpty) {
+    if (_hasHydratedRemoteCatalog) {
       return List.unmodifiable(_remoteCategories);
     }
     return _categories;
@@ -764,12 +839,12 @@ class CatalogRepository {
     final source = getCategories();
     return source.firstWhere(
       (cat) => cat.id == id,
-      orElse: () => source.first,
+      orElse: () => source.isEmpty ? _categories.first : source.first,
     );
   }
 
   List<ProductItem> getAllProducts() {
-    if (_remoteProducts.isNotEmpty) {
+    if (_hasHydratedRemoteCatalog) {
       return List.unmodifiable(_remoteProducts);
     }
     return _products;
@@ -790,7 +865,8 @@ class CatalogRepository {
   }) {
     final normalizedQuery = query.trim().toLowerCase();
     final source = getAllProducts();
-    final usingRemote = _remoteProducts.isNotEmpty;
+    final usingRemote =
+        _hasHydratedRemoteCatalog || _remoteProducts.isNotEmpty;
 
     final filtered = source.where((product) {
       if (categoryId != null && categoryId != 'all') {

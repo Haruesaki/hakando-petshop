@@ -338,33 +338,71 @@ void main() {
 
     final apiClient = ApiClient(
       httpClient: MockClient((request) async {
-        final keyword = request.url.queryParameters['keyword'] ??
-            request.url.queryParameters['q'] ??
-            request.url.queryParameters['search'] ??
-            '';
-        requestedQueries.add(keyword);
-        if (keyword == 'kucing') {
-          return firstSearchGate.future;
+        if (request.url.path == '/api/categories') {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': [
+                {
+                  'id': 10,
+                  'name': 'HDK',
+                  'slug': 'hdk',
+                  'description': 'Kategori toko HDK',
+                  'image_url': '',
+                  'is_active': true,
+                  'products_count': 2,
+                },
+              ],
+              'meta': {'current_page': 1, 'last_page': 1, 'total': 1},
+            }),
+            200,
+          );
         }
-        return http.Response(
-          jsonEncode({
-            'success': true,
-            'data': [
-              {
-                'id': 302,
-                'name': 'Snack Anjing Remote',
-                'sku': 'SNK-02',
-                'description': 'Camilan anjing',
-                'price': '45000',
-                'stock': 12,
-                'is_active': true,
-                'image_url': '',
-              },
-            ],
-            'meta': {'current_page': 1, 'last_page': 1, 'total': 1},
-          }),
-          200,
-        );
+        if (request.url.path == '/api/products/category/10') {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': [],
+              'meta': {'current_page': 1, 'last_page': 1, 'total': 0},
+            }),
+            200,
+          );
+        }
+        if (request.url.path == '/api/products/search') {
+          final keyword = request.url.queryParameters['keyword'] ??
+              request.url.queryParameters['q'] ??
+              request.url.queryParameters['search'] ??
+              '';
+          requestedQueries.add(keyword);
+          if (keyword == 'kucing') {
+            return firstSearchGate.future;
+          }
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': [
+                {
+                  'id': 302,
+                  'name': 'Snack Anjing Remote',
+                  'sku': 'SNK-02',
+                  'description': 'Camilan anjing',
+                  'price': '45000',
+                  'stock': 12,
+                  'is_active': true,
+                  'image_url': '',
+                  'category': {
+                    'id': 10,
+                    'name': 'HDK',
+                    'slug': 'hdk',
+                  },
+                },
+              ],
+              'meta': {'current_page': 1, 'last_page': 1, 'total': 1},
+            }),
+            200,
+          );
+        }
+        return http.Response('{}', 404);
       }),
       tokenStorage: tokenStorage,
       sessionBus: sessionBus,
@@ -461,7 +499,7 @@ void main() {
                 {
                   'id': 15,
                   'name': 'Grooming Spa',
-                  'slug': 'perawatan',
+                  'slug': 'hdk',
                   'description': 'Mandi sehat',
                   'image_url': '',
                   'is_active': true,
@@ -473,7 +511,7 @@ void main() {
             200,
           );
         }
-        if (request.url.path == '/api/products') {
+        if (request.url.path == '/api/products/category/15') {
           final page = request.url.queryParameters['page'] ?? '1';
           if (page == '1') {
             return http.Response(
@@ -491,7 +529,7 @@ void main() {
                     'category': {
                       'id': 15,
                       'name': 'Grooming Spa',
-                      'slug': 'perawatan',
+                      'slug': 'hdk',
                     },
                   },
                 ],
@@ -515,7 +553,7 @@ void main() {
                   'category': {
                     'id': 15,
                     'name': 'Grooming Spa',
-                    'slug': 'perawatan',
+                    'slug': 'hdk',
                   },
                 },
               ],
