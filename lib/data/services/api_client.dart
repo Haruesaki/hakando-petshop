@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 
 import 'api_config.dart';
+import 'auth_session_bus.dart';
 import 'token_storage_service.dart';
 
 typedef JsonMap = Map<String, dynamic>;
@@ -34,15 +35,20 @@ class ApiClient {
   ApiClient({
     http.Client? httpClient,
     TokenStorageService? tokenStorage,
+    AuthSessionBus? sessionBus,
+    this._onUnauthorized,
     String? baseUrl,
     String? apiKey,
   })  : _httpClient = httpClient ?? http.Client(),
         _tokenStorage = tokenStorage ?? TokenStorageService(),
+        _sessionBus = sessionBus ?? AuthSessionBus.shared,
         _baseUrl = baseUrl ?? ApiConfig.normalizedBaseUrl,
         _apiKey = apiKey ?? ApiConfig.apiKey;
 
   final http.Client _httpClient;
   final TokenStorageService _tokenStorage;
+  final AuthSessionBus _sessionBus;
+  final void Function(String message)? _onUnauthorized;
   final String _baseUrl;
   final String _apiKey;
 
@@ -56,6 +62,7 @@ class ApiClient {
         _buildUri(path, queryParameters: queryParameters),
         headers: await _buildHeaders(requiresAuth: requiresAuth),
       ),
+      requiresAuth: requiresAuth,
     );
   }
 
@@ -71,6 +78,7 @@ class ApiClient {
         headers: await _buildHeaders(requiresAuth: requiresAuth),
         body: body != null ? jsonEncode(body) : null,
       ),
+      requiresAuth: requiresAuth,
     );
   }
 
@@ -86,6 +94,7 @@ class ApiClient {
         headers: await _buildHeaders(requiresAuth: requiresAuth),
         body: body != null ? jsonEncode(body) : null,
       ),
+      requiresAuth: requiresAuth,
     );
   }
 
@@ -101,6 +110,7 @@ class ApiClient {
         headers: await _buildHeaders(requiresAuth: requiresAuth),
         body: body != null ? jsonEncode(body) : null,
       ),
+      requiresAuth: requiresAuth,
     );
   }
 
@@ -149,7 +159,7 @@ class ApiClient {
 
       final streamed = await _httpClient.send(request);
       return http.Response.fromStream(streamed);
-    });
+    }, requiresAuth: requiresAuth);
   }
 
   Uri _buildUri(String path, {QueryMap? queryParameters}) {
@@ -192,9 +202,11 @@ class ApiClient {
     }
 
     final token = await _tokenStorage.getToken();
-    if (token == null || token.isEmpty) {
+    if (token == null || token.trim().isEmpty) {
+      const message = 'Sesi login tidak ditemukan. Silakan masuk kembali.';
+      await _notifyUnauthorized(message, clearToken: true);
       throw const ApiException(
-        'Sesi login tidak ditemukan. Silakan masuk kembali.',
+        message,
         statusCode: 401,
       );
     }
@@ -205,9 +217,25 @@ class ApiClient {
     );
   }
 
+  Future<void> _notifyUnauthorized(
+    String message, {
+    bool clearToken = true,
+  }) async {
+    if (clearToken) {
+      try {
+        await _tokenStorage.clearToken();
+      } catch (_) {
+        // Tetap lanjutkan notifikasi sesi berakhir meski storage gagal dibersihkan.
+      }
+    }
+    _sessionBus.notifySessionExpired(message);
+    _onUnauthorized?.call(message);
+  }
+
   Future<JsonMap> _send(
-    Future<http.Response> Function() request,
-  ) async {
+    Future<http.Response> Function() request, {
+    bool requiresAuth = false,
+  }) async {
     try {
       final response = await request().timeout(const Duration(seconds: 20));
       final decoded = _decodeBody(response.body);
@@ -216,8 +244,13 @@ class ApiClient {
         return decoded;
       }
 
+      final errorMessage = _extractErrorMessage(decoded, response.statusCode);
+      if (response.statusCode == 401 && requiresAuth) {
+        await _notifyUnauthorized(errorMessage, clearToken: true);
+      }
+
       throw ApiException(
-        _extractErrorMessage(decoded, response.statusCode),
+        errorMessage,
         statusCode: response.statusCode,
       );
     } on ApiException {

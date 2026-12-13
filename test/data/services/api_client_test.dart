@@ -5,9 +5,21 @@ import 'dart:io';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hakando/data/services/api_client.dart';
+import 'package:hakando/data/services/auth_session_bus.dart';
 import 'package:hakando/data/services/token_storage_service.dart';
+import 'package:hakando/domain/models/user_profile.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+
+class _FailingClearTokenStorage extends TokenStorageService {
+  @override
+  Future<String?> getToken() async => 'valid-but-expired-token';
+
+  @override
+  Future<void> clearToken() async {
+    throw Exception('secure storage unavailable');
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -16,16 +28,31 @@ void main() {
   const apiKey = 'test-api-key-123';
 
   late TokenStorageService tokenStorage;
+  late AuthSessionBus sessionBus;
 
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({});
     tokenStorage = TokenStorageService();
+    sessionBus = AuthSessionBus(
+      nowProvider: () => DateTime.utc(2026, 12, 13, 18, 0, 0),
+    );
   });
 
-  ApiClient buildClient(http.Client mockClient) {
+  tearDown(() async {
+    await sessionBus.dispose();
+  });
+
+  ApiClient buildClient(
+    http.Client mockClient, {
+    TokenStorageService? customTokenStorage,
+    AuthSessionBus? customSessionBus,
+    void Function(String message)? onUnauthorized,
+  }) {
     return ApiClient(
       httpClient: mockClient,
-      tokenStorage: tokenStorage,
+      tokenStorage: customTokenStorage ?? tokenStorage,
+      sessionBus: customSessionBus ?? sessionBus,
+      onUnauthorized: onUnauthorized,
       baseUrl: baseUrl,
       apiKey: apiKey,
     );
@@ -558,6 +585,312 @@ void main() {
                 ),
           ),
         );
+      },
+    );
+  });
+
+  group('ApiClient global 401 session handling', () {
+    const sampleProfile = UserProfile(
+      name: 'Siti Rahma',
+      email: 'siti@hakando.id',
+      membershipLabel: 'Sahabat Hakando',
+      pets: [],
+    );
+
+    test(
+      'menghapus token dan cache profil, memancarkan AuthSessionBus, serta memanggil onUnauthorized saat get requiresAuth=true dibalas 401',
+      () async {
+        await tokenStorage.saveToken('expired-get-token');
+        await tokenStorage.saveCachedProfile(sampleProfile);
+
+        final emittedEvents = <AuthSessionExpiredEvent>[];
+        final subscription = sessionBus.stream.listen(emittedEvents.add);
+        addTearDown(subscription.cancel);
+
+        String? callbackMessage;
+        final client = buildClient(
+          MockClient((request) async {
+            return http.Response(
+              jsonEncode({'message': 'Sesi Anda telah berakhir di server.'}),
+              401,
+            );
+          }),
+          onUnauthorized: (message) => callbackMessage = message,
+        );
+
+        await expectLater(
+          client.get('/profile', requiresAuth: true),
+          throwsA(
+            isA<ApiException>()
+                .having((e) => e.statusCode, 'statusCode', 401)
+                .having(
+                  (e) => e.message,
+                  'message',
+                  'Sesi Anda telah berakhir di server.',
+                ),
+          ),
+        );
+
+        await Future<void>.delayed(Duration.zero);
+
+        expect(await tokenStorage.getToken(), isNull);
+        expect(await tokenStorage.getSession(), isNull);
+        expect(await tokenStorage.getCachedProfile(), isNull);
+        expect(callbackMessage, 'Sesi Anda telah berakhir di server.');
+        expect(emittedEvents, hasLength(1));
+        expect(
+          emittedEvents.single.message,
+          'Sesi Anda telah berakhir di server.',
+        );
+        expect(
+          emittedEvents.single.occurredAt,
+          DateTime.utc(2026, 12, 13, 18, 0, 0),
+        );
+      },
+    );
+
+    test(
+      'menghapus token dan cache profil serta memicu bus/callback saat post requiresAuth=true dibalas 401',
+      () async {
+        await tokenStorage.saveToken('expired-post-token');
+        await tokenStorage.saveCachedProfile(sampleProfile);
+
+        final emittedEvents = <AuthSessionExpiredEvent>[];
+        final subscription = sessionBus.stream.listen(emittedEvents.add);
+        addTearDown(subscription.cancel);
+
+        String? callbackMessage;
+        final client = buildClient(
+          MockClient((request) async {
+            return http.Response(
+              jsonEncode({'message': 'Unauthenticated.'}),
+              401,
+            );
+          }),
+          onUnauthorized: (message) => callbackMessage = message,
+        );
+
+        await expectLater(
+          client.post('/orders', body: {'item': 1}, requiresAuth: true),
+          throwsA(
+            isA<ApiException>()
+                .having((e) => e.statusCode, 'statusCode', 401)
+                .having((e) => e.message, 'message', 'Unauthenticated.'),
+          ),
+        );
+
+        await Future<void>.delayed(Duration.zero);
+
+        expect(await tokenStorage.getToken(), isNull);
+        expect(await tokenStorage.getCachedProfile(), isNull);
+        expect(callbackMessage, 'Unauthenticated.');
+        expect(emittedEvents, hasLength(1));
+        expect(emittedEvents.single.message, 'Unauthenticated.');
+      },
+    );
+
+    test(
+      'menghapus token dan cache profil serta memicu bus/callback saat postMultipart requiresAuth=true dibalas 401',
+      () async {
+        await tokenStorage.saveToken('expired-multipart-token');
+        await tokenStorage.saveCachedProfile(sampleProfile);
+
+        final emittedEvents = <AuthSessionExpiredEvent>[];
+        final subscription = sessionBus.stream.listen(emittedEvents.add);
+        addTearDown(subscription.cancel);
+
+        String? callbackMessage;
+        final client = buildClient(
+          MockClient.streaming((request, bodyStream) async {
+            await bodyStream.drain<void>();
+            return http.StreamedResponse(
+              http.ByteStream.fromBytes(
+                utf8.encode(jsonEncode({'message': 'Token kedaluwarsa.'})),
+              ),
+              401,
+            );
+          }),
+          onUnauthorized: (message) => callbackMessage = message,
+        );
+
+        await expectLater(
+          client.postMultipart(
+            '/profile/avatar',
+            fileField: 'avatar',
+            fileBytes: const [1, 2, 3],
+            requiresAuth: true,
+          ),
+          throwsA(
+            isA<ApiException>()
+                .having((e) => e.statusCode, 'statusCode', 401)
+                .having((e) => e.message, 'message', 'Token kedaluwarsa.'),
+          ),
+        );
+
+        await Future<void>.delayed(Duration.zero);
+
+        expect(await tokenStorage.getToken(), isNull);
+        expect(await tokenStorage.getCachedProfile(), isNull);
+        expect(callbackMessage, 'Token kedaluwarsa.');
+        expect(emittedEvents, hasLength(1));
+        expect(emittedEvents.single.message, 'Token kedaluwarsa.');
+      },
+    );
+
+    test(
+      'memicu AuthSessionBus dan onUnauthorized saat requiresAuth=true dan token lokal kosong',
+      () async {
+        await tokenStorage.saveToken('');
+        await tokenStorage.saveCachedProfile(sampleProfile);
+
+        final emittedEvents = <AuthSessionExpiredEvent>[];
+        final subscription = sessionBus.stream.listen(emittedEvents.add);
+        addTearDown(subscription.cancel);
+
+        String? callbackMessage;
+        final client = buildClient(
+          MockClient((request) async => http.Response('{}', 200)),
+          onUnauthorized: (message) => callbackMessage = message,
+        );
+
+        await expectLater(
+          client.get('/profile', requiresAuth: true),
+          throwsA(
+            isA<ApiException>()
+                .having((e) => e.statusCode, 'statusCode', 401)
+                .having(
+                  (e) => e.message,
+                  'message',
+                  'Sesi login tidak ditemukan. Silakan masuk kembali.',
+                ),
+          ),
+        );
+
+        await Future<void>.delayed(Duration.zero);
+
+        expect(await tokenStorage.getToken(), isNull);
+        expect(await tokenStorage.getCachedProfile(), isNull);
+        expect(
+          callbackMessage,
+          'Sesi login tidak ditemukan. Silakan masuk kembali.',
+        );
+        expect(emittedEvents, hasLength(1));
+        expect(
+          emittedEvents.single.message,
+          'Sesi login tidak ditemukan. Silakan masuk kembali.',
+        );
+      },
+    );
+
+    test(
+      'tidak menghapus token dan tidak memicu bus/callback saat requiresAuth=false (mis. POST /login) dibalas 401',
+      () async {
+        await tokenStorage.saveToken('existing-active-token');
+        await tokenStorage.saveCachedProfile(sampleProfile);
+
+        final emittedEvents = <AuthSessionExpiredEvent>[];
+        final subscription = sessionBus.stream.listen(emittedEvents.add);
+        addTearDown(subscription.cancel);
+
+        var callbackCalled = false;
+        final client = buildClient(
+          MockClient((request) async {
+            return http.Response(
+              jsonEncode({'message': 'Email atau kata sandi salah.'}),
+              401,
+            );
+          }),
+          onUnauthorized: (_) => callbackCalled = true,
+        );
+
+        await expectLater(
+          client.post(
+            '/login',
+            body: {'email': 'siti@hakando.id', 'password': 'salah'},
+            requiresAuth: false,
+          ),
+          throwsA(
+            isA<ApiException>()
+                .having((e) => e.statusCode, 'statusCode', 401)
+                .having(
+                  (e) => e.message,
+                  'message',
+                  'Email atau kata sandi salah.',
+                ),
+          ),
+        );
+
+        await Future<void>.delayed(Duration.zero);
+
+        expect(await tokenStorage.getToken(), 'existing-active-token');
+        expect(await tokenStorage.getCachedProfile(), isNotNull);
+        expect(callbackCalled, isFalse);
+        expect(emittedEvents, isEmpty);
+      },
+    );
+
+    test(
+      'tetap memancarkan event dan memanggil onUnauthorized meskipun clearToken gagal',
+      () async {
+        final emittedEvents = <AuthSessionExpiredEvent>[];
+        final subscription = sessionBus.stream.listen(emittedEvents.add);
+        addTearDown(subscription.cancel);
+
+        String? callbackMessage;
+        final client = buildClient(
+          MockClient((request) async {
+            return http.Response(
+              jsonEncode({'message': 'Sesi berakhir.'}),
+              401,
+            );
+          }),
+          customTokenStorage: _FailingClearTokenStorage(),
+          onUnauthorized: (message) => callbackMessage = message,
+        );
+
+        await expectLater(
+          client.put('/profile', body: {'name': 'Baru'}, requiresAuth: true),
+          throwsA(
+            isA<ApiException>()
+                .having((e) => e.statusCode, 'statusCode', 401)
+                .having((e) => e.message, 'message', 'Sesi berakhir.'),
+          ),
+        );
+
+        await Future<void>.delayed(Duration.zero);
+
+        expect(callbackMessage, 'Sesi berakhir.');
+        expect(emittedEvents, hasLength(1));
+        expect(emittedEvents.single.message, 'Sesi berakhir.');
+      },
+    );
+
+    test(
+      'AuthSessionBus memakai pesan fallback saat pesan kosong dan aman dipanggil setelah dispose',
+      () async {
+        final localBus = AuthSessionBus(
+          nowProvider: () => DateTime.utc(2026, 12, 13, 19, 0, 0),
+        );
+        final events = <AuthSessionExpiredEvent>[];
+        final subscription = localBus.stream.listen(events.add);
+
+        localBus.notifySessionExpired('   ');
+        await Future<void>.delayed(Duration.zero);
+
+        expect(events, hasLength(1));
+        expect(
+          events.single.message,
+          'Sesi login Anda telah berakhir. Silakan masuk kembali.',
+        );
+        expect(
+          events.single.occurredAt,
+          DateTime.utc(2026, 12, 13, 19, 0, 0),
+        );
+
+        await subscription.cancel();
+        await localBus.dispose();
+        localBus.notifySessionExpired('Setelah dispose');
+        expect(events, hasLength(1));
       },
     );
   });
