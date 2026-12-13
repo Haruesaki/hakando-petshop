@@ -100,6 +100,12 @@ class _SplashViewState extends State<SplashView> with TickerProviderStateMixin {
     final session = _viewModel.sessionResult;
     final effectiveDuration =
         reduceMotion ? Duration.zero : widget.transitionDuration;
+    if (nextRoute == AppRoutes.adminHome) {
+      return AdminHomeRouteArguments(
+        fromSplash: true,
+        transitionDuration: effectiveDuration,
+      );
+    }
     if (nextRoute == AppRoutes.profile) {
       return ProfileRouteArguments(
         initialProfile: session?.profile,
