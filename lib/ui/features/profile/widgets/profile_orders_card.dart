@@ -55,7 +55,7 @@ class ProfileOrdersCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   'Pesanan Saya',
-                  maxLines: 1,
+                  maxLines: isLargeText ? 2 : 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTypography.title,
                 ),
@@ -85,7 +85,7 @@ class ProfileOrdersCard extends StatelessWidget {
                             Flexible(
                               child: Text(
                                 'Lihat Semua',
-                                maxLines: 1,
+                                maxLines: isLargeText ? 2 : 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: AppTypography.label.copyWith(
                                   color: isLocked

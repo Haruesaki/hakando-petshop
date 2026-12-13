@@ -22,6 +22,7 @@ class HakandoTextField extends StatefulWidget {
     this.errorText,
     this.onChanged,
     this.onSubmitted,
+    this.onEditingComplete,
   });
 
   final String label;
@@ -37,6 +38,7 @@ class HakandoTextField extends StatefulWidget {
   final String? errorText;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
+  final VoidCallback? onEditingComplete;
 
   @override
   State<HakandoTextField> createState() => _HakandoTextFieldState();
@@ -117,6 +119,7 @@ class _HakandoTextFieldState extends State<HakandoTextField> {
               Expanded(
                 child: Semantics(
                   label: widget.label,
+                  hint: hasError ? 'Kesalahan: ${widget.errorText}' : null,
                   child: TextField(
                     controller: widget.controller,
                     focusNode: _effectiveFocusNode,
@@ -126,6 +129,7 @@ class _HakandoTextFieldState extends State<HakandoTextField> {
                     autofillHints: widget.autofillHints,
                     onChanged: widget.onChanged,
                     onSubmitted: widget.onSubmitted,
+                    onEditingComplete: widget.onEditingComplete,
                     style: AppTypography.bodyMd,
                     cursorColor: AppColors.primaryCta,
                     decoration: InputDecoration(

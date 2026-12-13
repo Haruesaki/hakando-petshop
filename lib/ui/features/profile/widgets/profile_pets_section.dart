@@ -22,6 +22,8 @@ class ProfilePetsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isLargeText = MediaQuery.textScalerOf(context).scale(1) >= 1.5;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -57,7 +59,7 @@ class ProfilePetsSection extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 6),
                       child: Text(
                         '+ Tambah',
-                        maxLines: 1,
+                        maxLines: isLargeText ? 2 : 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppTypography.label.copyWith(
                           color: isLocked
@@ -74,7 +76,7 @@ class ProfilePetsSection extends StatelessWidget {
           ],
         ),
         const SizedBox(height: AppSpacing.xs),
-        if (pets.length <= 2)
+        if (pets.length <= 2 && !isLargeText)
           IntrinsicHeight(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -83,6 +85,7 @@ class ProfilePetsSection extends StatelessWidget {
                   Expanded(
                     child: _PetCard(
                       pet: pets[i],
+                      isLargeText: isLargeText,
                       onTap: () => onPetTap(pets[i]),
                     ),
                   ),
@@ -90,6 +93,19 @@ class ProfilePetsSection extends StatelessWidget {
                 ],
               ],
             ),
+          )
+        else if (pets.length <= 2 && isLargeText)
+          Column(
+            children: [
+              for (int i = 0; i < pets.length; i++) ...[
+                _PetCard(
+                  pet: pets[i],
+                  isLargeText: isLargeText,
+                  onTap: () => onPetTap(pets[i]),
+                ),
+                if (i < pets.length - 1) const SizedBox(height: 10),
+              ],
+            ],
           )
         else
           SingleChildScrollView(
@@ -100,9 +116,10 @@ class ProfilePetsSection extends StatelessWidget {
                 children: [
                   for (int i = 0; i < pets.length; i++) ...[
                     SizedBox(
-                      width: 176,
+                      width: isLargeText ? 256 : 176,
                       child: _PetCard(
                         pet: pets[i],
+                        isLargeText: isLargeText,
                         onTap: () => onPetTap(pets[i]),
                       ),
                     ),
@@ -121,10 +138,12 @@ class _PetCard extends StatelessWidget {
   const _PetCard({
     required this.pet,
     required this.onTap,
+    this.isLargeText = false,
   });
 
   final PetItem pet;
   final VoidCallback onTap;
+  final bool isLargeText;
 
   @override
   Widget build(BuildContext context) {
@@ -166,7 +185,7 @@ class _PetCard extends StatelessWidget {
                   children: [
                     Text(
                       pet.name,
-                      maxLines: 1,
+                      maxLines: isLargeText ? 2 : 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTypography.label.copyWith(
                         fontWeight: FontWeight.w700,
@@ -175,7 +194,7 @@ class _PetCard extends StatelessWidget {
                     const SizedBox(height: 1),
                     Text(
                       pet.breed,
-                      maxLines: 1,
+                      maxLines: isLargeText ? 2 : 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTypography.captionSmall.copyWith(
                         color: AppColors.mutedText,

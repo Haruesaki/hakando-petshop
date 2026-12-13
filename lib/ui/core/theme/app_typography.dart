@@ -35,6 +35,13 @@ abstract final class AppTypography {
         color: AppColors.ink,
       );
 
+  static TextStyle get bodySemiBold => GoogleFonts.nunitoSans(
+        fontSize: 15,
+        fontWeight: FontWeight.w600,
+        height: 1.4,
+        color: AppColors.ink,
+      );
+
   static TextStyle get label => GoogleFonts.nunitoSans(
         fontSize: 13,
         fontWeight: FontWeight.w600,

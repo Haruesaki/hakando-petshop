@@ -36,22 +36,32 @@ class LoginHeader extends StatelessWidget {
                 excludeFromSemantics: true,
               ),
             ),
-            Text(
-              'Hakando',
-              style: AppTypography.h2,
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 10,
-                vertical: 3,
-              ),
-              decoration: BoxDecoration(
-                color: AppColors.secondaryTint,
-                borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
-              ),
-              child: Text(
-                'Petshop',
-                style: AppTypography.captionSmall,
+            MergeSemantics(
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 10,
+                runSpacing: 8,
+                children: [
+                  Text(
+                    'Hakando',
+                    style: AppTypography.h2,
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.secondaryTint,
+                      borderRadius:
+                          BorderRadius.circular(AppSpacing.radiusFull),
+                    ),
+                    child: Text(
+                      'Petshop',
+                      style: AppTypography.captionSmall,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],

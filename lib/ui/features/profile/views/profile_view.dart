@@ -2,14 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../app/app_routes.dart';
+import '../../../../domain/models/transaction_models.dart';
 import '../../../../domain/models/user_profile.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/widgets/hakando_bottom_nav.dart';
+import '../../../core/widgets/hakando_tab_app_bar.dart';
 import '../view_models/profile_view_model.dart';
-import '../widgets/hakando_bottom_nav.dart';
 import '../widgets/profile_decor_background.dart';
-import '../widgets/profile_header.dart';
 import '../widgets/profile_menu_card.dart';
 import '../widgets/profile_offline_banner.dart';
 import '../widgets/profile_orders_card.dart';
@@ -142,57 +143,97 @@ class _ProfileViewState extends State<ProfileView> with WidgetsBindingObserver {
   Future<void> _showAddPetDialog() async {
     final nameController = TextEditingController();
     final breedController = TextEditingController();
+    String? validationError;
 
     final result = await showDialog<bool>(
       context: context,
-      builder: (context) {
-        return AlertDialog(
-          backgroundColor: AppColors.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
-          ),
-          title: Text('Tambah Hewan Peliharaan', style: AppTypography.title),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameController,
-                decoration: const InputDecoration(
-                  labelText: 'Nama Hewan',
-                  hintText: 'Contoh: Coco',
-                ),
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (dialogContext, setDialogState) {
+            return AlertDialog(
+              backgroundColor: AppColors.surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
               ),
-              const SizedBox(height: AppSpacing.sm),
-              TextField(
-                controller: breedController,
-                decoration: const InputDecoration(
-                  labelText: 'Jenis / Ras',
-                  hintText: 'Contoh: Kucing Anggora',
-                ),
+              title: Text('Tambah Hewan Peliharaan', style: AppTypography.title),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextField(
+                    controller: nameController,
+                    onChanged: (_) {
+                      if (validationError != null) {
+                        setDialogState(() => validationError = null);
+                      }
+                    },
+                    decoration: const InputDecoration(
+                      labelText: 'Nama Hewan',
+                      hintText: 'Contoh: Coco',
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  TextField(
+                    controller: breedController,
+                    onChanged: (_) {
+                      if (validationError != null) {
+                        setDialogState(() => validationError = null);
+                      }
+                    },
+                    decoration: const InputDecoration(
+                      labelText: 'Jenis / Ras',
+                      hintText: 'Contoh: Kucing Anggora',
+                    ),
+                  ),
+                  if (validationError != null) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    Semantics(
+                      container: true,
+                      liveRegion: true,
+                      child: Text(
+                        validationError!,
+                        style: AppTypography.caption.copyWith(
+                          color: AppColors.danger,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: Text(
-                'Batal',
-                style: AppTypography.label.copyWith(
-                  color: AppColors.mutedText,
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(false),
+                  child: Text(
+                    'Batal',
+                    style: AppTypography.label.copyWith(
+                      color: AppColors.mutedText,
+                    ),
+                  ),
                 ),
-              ),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: Text(
-                'Simpan',
-                style: AppTypography.label.copyWith(
-                  color: AppColors.primaryCta,
-                  fontWeight: FontWeight.w700,
+                TextButton(
+                  onPressed: () {
+                    final name = nameController.text.trim();
+                    final breed = breedController.text.trim();
+                    if (name.isEmpty || breed.isEmpty) {
+                      setDialogState(() {
+                        validationError =
+                            'Nama hewan dan jenis/ras wajib diisi.';
+                      });
+                      return;
+                    }
+                    Navigator.of(dialogContext).pop(true);
+                  },
+                  child: Text(
+                    'Simpan',
+                    style: AppTypography.label.copyWith(
+                      color: AppColors.primaryCta,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
-              ),
-            ),
-          ],
+              ],
+            );
+          },
         );
       },
     );
@@ -263,14 +304,18 @@ class _ProfileViewState extends State<ProfileView> with WidgetsBindingObserver {
                               backgroundColor: AppColors.secondaryTint,
                             ),
                           ),
-                        ProfileHeader(
-                          hasUnreadNotification: profile.hasUnreadNotification,
-                          onNotificationTap: () => _runIfOnlineVerified(() {
+                        HakandoTabAppBar(
+                          title: 'Profil',
+                          hasUnreadChat: profile.hasUnreadNotification,
+                          isLocked: isLocked,
+                          onChatTap: () => _runIfOnlineVerified(() {
                             _viewModel.markNotificationsRead();
-                            _showFeedback('Halaman Notifikasi segera hadir.');
+                            Navigator.of(context).pushNamed(AppRoutes.chats);
                           }),
                           onCartTap: () => _runIfOnlineVerified(
-                            () => _showFeedback('Halaman Keranjang segera hadir.'),
+                            () => Navigator.of(context).pushNamed(
+                              AppRoutes.cart,
+                            ),
                           ),
                         ),
                         AnimatedSize(
@@ -314,13 +359,24 @@ class _ProfileViewState extends State<ProfileView> with WidgetsBindingObserver {
                         ProfileOrdersCard(
                           isLocked: isLocked,
                           onViewAllTap: () => _runIfOnlineVerified(
-                            () => _showFeedback(
-                              'Halaman Semua Pesanan segera hadir.',
-                            ),
+                            () => Navigator.of(context)
+                                .pushReplacementNamed(AppRoutes.orders),
                           ),
-                          onStatusTap: (status) => _runIfOnlineVerified(
-                            () => _showFeedback('Menampilkan pesanan: $status.'),
-                          ),
+                          onStatusTap: (status) => _runIfOnlineVerified(() {
+                            final mapped = switch (status) {
+                              'Belum Bayar' => OrderStatus.belumBayar,
+                              'Dikemas' => OrderStatus.dikemas,
+                              'Dikirim' => OrderStatus.dikirim,
+                              'Selesai' => OrderStatus.selesai,
+                              _ => null,
+                            };
+                            Navigator.of(context).pushReplacementNamed(
+                              AppRoutes.orders,
+                              arguments: OrdersRouteArguments(
+                                initialFilter: mapped,
+                              ),
+                            );
+                          }),
                         ),
                         const SizedBox(height: 18),
                         ProfileMenuCard(
@@ -391,6 +447,7 @@ class _ProfileViewState extends State<ProfileView> with WidgetsBindingObserver {
           ),
           bottomNavigationBar: HakandoBottomNav(
             currentIndex: _viewModel.selectedNavIndex,
+            lockedIndices: isLocked ? const {0, 1, 2} : const {},
             onTap: (index) {
               if (index == 3) {
                 _viewModel.selectNavTab(index);
@@ -398,8 +455,15 @@ class _ProfileViewState extends State<ProfileView> with WidgetsBindingObserver {
               }
               _runIfOnlineVerified(() {
                 _viewModel.selectNavTab(index);
-                const labels = ['Beranda', 'Mall', 'Pesanan', 'Profil'];
-                _showFeedback('Halaman ${labels[index]} segera hadir.');
+                if (index == 0) {
+                  Navigator.of(context).pushReplacementNamed(AppRoutes.home);
+                  return;
+                }
+                if (index == 1) {
+                  Navigator.of(context).pushReplacementNamed(AppRoutes.mall);
+                  return;
+                }
+                Navigator.of(context).pushReplacementNamed(AppRoutes.orders);
               });
             },
           ),

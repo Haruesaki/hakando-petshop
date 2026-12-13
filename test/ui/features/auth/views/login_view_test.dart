@@ -196,12 +196,17 @@ void main() {
           data: const MediaQueryData(
             size: Size(390, 844),
             textScaler: TextScaler.linear(2.0),
+            disableAnimations: true,
           ),
           child: _buildLoginTestApp(viewModel),
         ),
       );
       await tester.pumpAndSettle();
 
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
       expect(tester.takeException(), isNull);
     } finally {
       semanticsHandle.dispose();
