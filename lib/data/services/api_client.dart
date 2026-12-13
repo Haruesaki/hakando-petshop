@@ -9,6 +9,7 @@ import 'token_storage_service.dart';
 
 typedef JsonMap = Map<String, dynamic>;
 typedef HeaderMap = Map<String, String>;
+typedef QueryMap = Map<String, dynamic>;
 
 /// Exception khusus untuk error komunikasi atau validasi dari REST API.
 class ApiException implements Exception {
@@ -47,11 +48,12 @@ class ApiClient {
 
   Future<JsonMap> get(
     String path, {
+    QueryMap? queryParameters,
     bool requiresAuth = false,
   }) async {
     return _send(
       () async => _httpClient.get(
-        _buildUri(path),
+        _buildUri(path, queryParameters: queryParameters),
         headers: await _buildHeaders(requiresAuth: requiresAuth),
       ),
     );
@@ -60,11 +62,12 @@ class ApiClient {
   Future<JsonMap> post(
     String path, {
     JsonMap? body,
+    QueryMap? queryParameters,
     bool requiresAuth = false,
   }) async {
     return _send(
       () async => _httpClient.post(
-        _buildUri(path),
+        _buildUri(path, queryParameters: queryParameters),
         headers: await _buildHeaders(requiresAuth: requiresAuth),
         body: body != null ? jsonEncode(body) : null,
       ),
@@ -74,31 +77,118 @@ class ApiClient {
   Future<JsonMap> put(
     String path, {
     JsonMap? body,
+    QueryMap? queryParameters,
     bool requiresAuth = false,
   }) async {
     return _send(
       () async => _httpClient.put(
-        _buildUri(path),
+        _buildUri(path, queryParameters: queryParameters),
         headers: await _buildHeaders(requiresAuth: requiresAuth),
         body: body != null ? jsonEncode(body) : null,
       ),
     );
   }
 
-  Uri _buildUri(String path) {
+  Future<JsonMap> delete(
+    String path, {
+    JsonMap? body,
+    QueryMap? queryParameters,
+    bool requiresAuth = false,
+  }) async {
+    return _send(
+      () async => _httpClient.delete(
+        _buildUri(path, queryParameters: queryParameters),
+        headers: await _buildHeaders(requiresAuth: requiresAuth),
+        body: body != null ? jsonEncode(body) : null,
+      ),
+    );
+  }
+
+  /// Mengirim request multipart/form-data (opsional menyertakan berkas dari bytes atau path).
+  Future<JsonMap> postMultipart(
+    String path, {
+    Map<String, String> fields = const {},
+    QueryMap? queryParameters,
+    String? fileField,
+    String? filePath,
+    List<int>? fileBytes,
+    String? filename,
+    bool requiresAuth = false,
+  }) async {
+    return _send(() async {
+      final request = http.MultipartRequest(
+        'POST',
+        _buildUri(path, queryParameters: queryParameters),
+      );
+      final headers = await _buildHeaders(
+        requiresAuth: requiresAuth,
+        includeJsonContentType: false,
+      );
+      request.headers.addAll(headers);
+      request.fields.addAll(fields);
+
+      if (fileField != null && fileField.trim().isNotEmpty) {
+        if (fileBytes != null) {
+          request.files.add(
+            http.MultipartFile.fromBytes(
+              fileField,
+              fileBytes,
+              filename: filename ?? 'upload.bin',
+            ),
+          );
+        } else if (filePath != null && filePath.trim().isNotEmpty) {
+          request.files.add(
+            await http.MultipartFile.fromPath(
+              fileField,
+              filePath,
+              filename: filename,
+            ),
+          );
+        }
+      }
+
+      final streamed = await _httpClient.send(request);
+      return http.Response.fromStream(streamed);
+    });
+  }
+
+  Uri _buildUri(String path, {QueryMap? queryParameters}) {
     if (_baseUrl.trim().isEmpty || _apiKey.trim().isEmpty) {
       ApiConfig.ensureConfigured();
     }
-    return Uri.parse('$_baseUrl$path');
+    final uri = Uri.parse('$_baseUrl$path');
+    if (queryParameters == null || queryParameters.isEmpty) {
+      return uri;
+    }
+
+    final mergedQuery = <String, String>{
+      ...uri.queryParameters,
+    };
+    for (final entry in queryParameters.entries) {
+      if (entry.value != null) {
+        mergedQuery[entry.key] = entry.value.toString();
+      }
+    }
+
+    if (mergedQuery.isEmpty) {
+      return uri;
+    }
+    return uri.replace(queryParameters: mergedQuery);
   }
 
-  Future<HeaderMap> _buildHeaders({required bool requiresAuth}) async {
+  Future<HeaderMap> _buildHeaders({
+    required bool requiresAuth,
+    bool includeJsonContentType = true,
+  }) async {
     if (_baseUrl.trim().isEmpty || _apiKey.trim().isEmpty) {
       ApiConfig.ensureConfigured();
     }
 
     if (!requiresAuth) {
-      return ApiConfig.defaultHeaders(apiKeyOverride: _apiKey);
+      return ApiConfig.defaultHeaders(
+        apiKeyOverride: _apiKey,
+        includeJsonContentType: includeJsonContentType,
+      );
     }
 
     final token = await _tokenStorage.getToken();
@@ -108,7 +198,11 @@ class ApiClient {
         statusCode: 401,
       );
     }
-    return ApiConfig.defaultHeaders(token: token, apiKeyOverride: _apiKey);
+    return ApiConfig.defaultHeaders(
+      token: token,
+      apiKeyOverride: _apiKey,
+      includeJsonContentType: includeJsonContentType,
+    );
   }
 
   Future<JsonMap> _send(
