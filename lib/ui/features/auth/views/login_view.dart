@@ -1,7 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
 import '../../../../app/app_routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_typography.dart';
 import '../view_models/login_view_model.dart';
 import '../widgets/login_decor_background.dart';
@@ -78,14 +83,18 @@ class _LoginViewState extends State<LoginView> {
     if (!mounted) return;
 
     if (isSuccess) {
-      Navigator.of(context).pushReplacementNamed(
-        AppRoutes.profile,
-        arguments: ProfileRouteArguments(
-          userEmail: _viewModel.emailController.text.trim(),
-          isOffline: false,
-          isVerifiedOnline: true,
-        ),
-      );
+      if (_viewModel.isAdminLogin) {
+        Navigator.of(context).pushReplacementNamed(AppRoutes.adminHome);
+      } else {
+        Navigator.of(context).pushReplacementNamed(
+          AppRoutes.profile,
+          arguments: ProfileRouteArguments(
+            userEmail: _viewModel.emailController.text.trim(),
+            isOffline: false,
+            isVerifiedOnline: true,
+          ),
+        );
+      }
     } else if (_viewModel.submitError != null) {
       _showFeedback(_viewModel.submitError!);
     }
@@ -93,62 +102,67 @@ class _LoginViewState extends State<LoginView> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.canvas,
-      body: Stack(
-        children: [
-          const LoginDecorBackground(),
-          SafeArea(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                return SingleChildScrollView(
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.screenHorizontal,
-                    AppSpacing.screenTop,
-                    AppSpacing.screenHorizontal,
-                    AppSpacing.lg,
-                  ),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: constraints.maxHeight -
-                          AppSpacing.screenTop -
-                          AppSpacing.lg,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: AppTheme.canvasOverlayStyle,
+      child: Scaffold(
+        backgroundColor: AppColors.canvas,
+        body: Stack(
+          children: [
+            const LoginDecorBackground(),
+            SafeArea(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  return SingleChildScrollView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.screenHorizontal,
+                      AppSpacing.screenTop,
+                      AppSpacing.screenHorizontal,
+                      AppSpacing.lg,
                     ),
-                    child: ListenableBuilder(
-                      listenable: _viewModel,
-                      builder: (context, _) {
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const LoginHeader(),
-                            const SizedBox(height: AppSpacing.sectionGap),
-                            LoginFormCard(
-                              viewModel: _viewModel,
-                              onSubmit: _handleSubmit,
-                              onForgotPassword: () => _showFeedback(
-                                'Fitur Lupa Kata Sandi segera hadir.',
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: math.max(
+                          0.0,
+                          constraints.maxHeight -
+                              AppSpacing.screenTop -
+                              AppSpacing.lg,
+                        ),
+                      ),
+                      child: ListenableBuilder(
+                        listenable: _viewModel,
+                        builder: (context, _) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const LoginHeader(),
+                              const SizedBox(height: AppSpacing.sectionGap),
+                              LoginFormCard(
+                                viewModel: _viewModel,
+                                onSubmit: _handleSubmit,
+                                onForgotPassword: () => _showFeedback(
+                                  'Fitur Lupa Kata Sandi segera hadir.',
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: AppSpacing.sectionGap),
-                            const PetshopTrustPill(),
-                            const SizedBox(height: AppSpacing.lg),
-                            _RegisterFooter(
-                              onRegisterTap: () => _showFeedback(
-                                'Halaman Daftar Akun segera hadir.',
+                              const SizedBox(height: AppSpacing.sectionGap),
+                              const PetshopTrustPill(),
+                              const SizedBox(height: AppSpacing.lg),
+                              _RegisterFooter(
+                                onRegisterTap: () => Navigator.of(context)
+                                    .pushNamed(AppRoutes.register),
                               ),
-                            ),
-                          ],
-                        );
-                      },
+                            ],
+                          );
+                        },
+                      ),
                     ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -105,6 +105,7 @@ class ProfileRepository {
         UserProfile(
           name: cached.name,
           email: cached.email,
+          role: cached.role,
           membershipLabel: cached.membershipLabel,
           pets: cached.pets,
           phone: cached.phone,

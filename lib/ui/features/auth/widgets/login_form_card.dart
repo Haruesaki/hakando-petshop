@@ -8,6 +8,7 @@ import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/hakando_primary_button.dart';
 import '../../../core/widgets/hakando_text_field.dart';
 import '../view_models/login_view_model.dart';
+import 'auth_checkbox.dart';
 
 /// Kartu putih form masuk: Email/HP, Kata Sandi, Ingat saya, Lupa kata sandi,
 /// dan tombol CTA Masuk.
@@ -118,8 +119,9 @@ class LoginFormCard extends StatelessWidget {
                 spacing: 8,
                 runSpacing: 4,
                 children: [
-                  _RememberMeCheckbox(
+                  AuthCheckbox(
                     value: viewModel.rememberMe,
+                    label: 'Ingat saya',
                     onChanged: () {
                       HapticFeedback.selectionClick();
                       viewModel.toggleRememberMe();
@@ -153,76 +155,6 @@ class LoginFormCard extends StatelessWidget {
               onPressed: onSubmit,
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _RememberMeCheckbox extends StatelessWidget {
-  const _RememberMeCheckbox({
-    required this.value,
-    required this.onChanged,
-  });
-
-  final bool value;
-  final VoidCallback onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      checked: value,
-      label: 'Ingat saya',
-      child: InkWell(
-        onTap: onChanged,
-        borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            minWidth: AppSpacing.minTouchTarget,
-            minHeight: AppSpacing.minTouchTarget,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 2),
-            child: ExcludeSemantics(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AnimatedContainer(
-                    duration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : const Duration(milliseconds: 140),
-                    width: 18,
-                    height: 18,
-                    decoration: BoxDecoration(
-                      color: value ? AppColors.primaryCta : AppColors.canvas,
-                      borderRadius: BorderRadius.circular(AppSpacing.radiusXs),
-                      border: Border.all(
-                        color:
-                            value ? AppColors.primaryCta : AppColors.inputBorder,
-                        width: 1.5,
-                      ),
-                    ),
-                    alignment: Alignment.center,
-                    child: value
-                        ? SvgPicture.asset(
-                            'assets/icons/ic_check.svg',
-                            width: 12,
-                            height: 12,
-                            excludeFromSemantics: true,
-                          )
-                        : null,
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Text(
-                    'Ingat saya',
-                    style: AppTypography.label.copyWith(
-                      color: AppColors.mutedText,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
         ),
       ),
     );

@@ -7,6 +7,7 @@ class UserProfileDto {
   const UserProfileDto({
     required this.name,
     required this.email,
+    this.role = 'customer',
     this.phone,
     this.gender,
     this.birthDate,
@@ -19,6 +20,7 @@ class UserProfileDto {
 
   final String name;
   final String email;
+  final String role;
   final String? phone;
   final String? gender;
   final String? birthDate;
@@ -44,6 +46,19 @@ class UserProfileDto {
       userMap['avatar'],
     ]);
 
+    final email = pickNonEmptyString([userMap['email'], profileMap['email']]) ?? '';
+    final isAdminFlag = userMap['is_admin'] == true ||
+        userMap['is_admin'] == 1 ||
+        root['is_admin'] == true;
+    final parsedRole = pickNonEmptyString([
+          userMap['role'],
+          profileMap['role'],
+          root['role'],
+        ]) ??
+        (isAdminFlag || email.toLowerCase().startsWith('admin@')
+            ? 'admin'
+            : 'customer');
+
     return UserProfileDto(
       name: pickNonEmptyString([
             profileMap['full_name'],
@@ -51,7 +66,8 @@ class UserProfileDto {
             profileMap['name'],
           ]) ??
           'Pengguna Hakando',
-      email: pickNonEmptyString([userMap['email'], profileMap['email']]) ?? '',
+      email: email,
+      role: parsedRole,
       phone: pickNonEmptyString([profileMap['phone'], userMap['phone']]),
       gender: pickNonEmptyString([profileMap['gender'], userMap['gender']]),
       birthDate:
@@ -77,10 +93,16 @@ class UserProfileDto {
   }
 
   UserProfile toDomain({required List<PetItem> existingPets}) {
+    final normalizedRole = role.trim().toLowerCase();
+    final isAdminRole = normalizedRole == 'admin' ||
+        normalizedRole == 'superadmin' ||
+        normalizedRole == 'staff' ||
+        email.toLowerCase().startsWith('admin@');
     return UserProfile(
       name: name,
       email: email,
-      membershipLabel: 'Sahabat Hakando',
+      role: role,
+      membershipLabel: isAdminRole ? 'Admin Toko' : 'Sahabat Hakando',
       pets: existingPets,
       phone: phone,
       avatarUrl: avatarUrl,

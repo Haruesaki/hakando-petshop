@@ -121,6 +121,43 @@ void main() {
       expect(domain.name, 'Siti Rahma Putri');
       expect(domain.pets, pets);
       expect(domain.city, 'Bandar Lampung');
+      expect(domain.role, 'customer');
+      expect(domain.membershipLabel, 'Sahabat Hakando');
+      expect(domain.isAdmin, isFalse);
+    });
+
+    test('mem-parsing role admin, is_admin, dan membershipLabel Admin Toko', () {
+      final dto = UserProfileDto.fromJson({
+        'data': {
+          'user': {
+            'name': 'Admin Hakando',
+            'email': 'owner@hakando.id',
+            'role': 'admin',
+          },
+          'profile': {
+            'full_name': 'Admin Toko',
+            'postal_code': '35141',
+          },
+        },
+      });
+
+      expect(dto.role, 'admin');
+      expect(dto.postalCode, '35141');
+      final domain = dto.toDomain(existingPets: const []);
+      expect(domain.role, 'admin');
+      expect(domain.isAdmin, isTrue);
+      expect(domain.membershipLabel, 'Admin Toko');
+
+      final fallbackAdmin = UserProfileDto.fromJson({
+        'data': {
+          'user': {
+            'name': 'Owner',
+            'email': 'admin@hakando.id',
+          },
+        },
+      });
+      expect(fallbackAdmin.role, 'admin');
+      expect(fallbackAdmin.toDomain(existingPets: const []).isAdmin, isTrue);
     });
   });
 
@@ -310,7 +347,8 @@ void main() {
         const UserProfile(
           name: 'Budi Santoso',
           email: 'budi@example.com',
-          membershipLabel: 'Sahabat Hakando',
+          role: 'admin',
+          membershipLabel: 'Admin Toko',
           pets: [PetItem(id: '1', name: 'Mochi', breed: 'Persia')],
           phone: '08123456789',
           avatarUrl: 'https://mola.forloop.my.id/storage/avatars/lama.jpg',
@@ -334,6 +372,9 @@ void main() {
       final cached = await repo.getCachedProfile();
       expect(cached, isNotNull);
       expect(cached!.avatarUrl, isNull);
+      expect(cached.role, 'admin');
+      expect(cached.isAdmin, isTrue);
+      expect(cached.membershipLabel, 'Admin Toko');
       expect(cached.name, 'Budi Santoso');
       expect(cached.email, 'budi@example.com');
       expect(cached.phone, '08123456789');

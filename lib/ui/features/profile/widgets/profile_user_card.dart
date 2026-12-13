@@ -23,6 +23,7 @@ class ProfileUserCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final isLargeText = MediaQuery.textScalerOf(context).scale(1) >= 1.5;
     final statusLabel = isOffline
         ? 'Offline'
         : (isVerifiedOnline ? 'Terverifikasi' : 'Menunggu');
@@ -94,14 +95,14 @@ class ProfileUserCard extends StatelessWidget {
               children: [
                 Text(
                   profile.name,
-                  maxLines: 1,
+                  maxLines: isLargeText ? 2 : 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTypography.title.copyWith(fontSize: 17),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   profile.email.isEmpty ? 'Email belum tersedia' : profile.email,
-                  maxLines: 1,
+                  maxLines: isLargeText ? 2 : 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTypography.bodyMd.copyWith(
                     fontSize: 13,
@@ -113,75 +114,81 @@ class ProfileUserCard extends StatelessWidget {
                   spacing: 6,
                   runSpacing: 6,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.secondaryTint,
-                        borderRadius:
-                            BorderRadius.circular(AppSpacing.radiusFull),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.pets_rounded,
-                            size: 13,
-                            color: AppColors.primaryCta,
-                          ),
-                          const SizedBox(width: 5),
-                          Flexible(
-                            child: Text(
-                              profile.membershipLabel,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTypography.caption.copyWith(
-                                color: AppColors.primaryCta,
+                    MergeSemantics(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.secondaryTint,
+                          borderRadius:
+                              BorderRadius.circular(AppSpacing.radiusFull),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.pets_rounded,
+                              size: 13,
+                              color: AppColors.primaryCta,
+                            ),
+                            const SizedBox(width: 5),
+                            Flexible(
+                              child: Text(
+                                profile.membershipLabel,
+                                maxLines: isLargeText ? 2 : 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.caption.copyWith(
+                                  color: AppColors.primaryCta,
+                                ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                     AnimatedSwitcher(
                       duration: disableAnimations
                           ? Duration.zero
                           : const Duration(milliseconds: 220),
-                      child: Container(
+                      child: Semantics(
                         key: ValueKey(statusLabel),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 9,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: statusBg,
-                          borderRadius: BorderRadius.circular(
-                            AppSpacing.radiusFull,
+                        label: 'Status akun: $statusLabel',
+                        excludeSemantics: true,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 4,
                           ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              statusIcon,
-                              size: 12,
-                              color: statusFg,
+                          decoration: BoxDecoration(
+                            color: statusBg,
+                            borderRadius: BorderRadius.circular(
+                              AppSpacing.radiusFull,
                             ),
-                            const SizedBox(width: 4),
-                            Flexible(
-                              child: Text(
-                                statusLabel,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppTypography.captionSmall.copyWith(
-                                  color: statusFg,
-                                  fontWeight: FontWeight.w700,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                statusIcon,
+                                size: 12,
+                                color: statusFg,
+                              ),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  statusLabel,
+                                  maxLines: isLargeText ? 2 : 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTypography.captionSmall.copyWith(
+                                    color: statusFg,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),

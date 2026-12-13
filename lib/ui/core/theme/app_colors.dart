@@ -29,4 +29,7 @@ abstract final class AppColors {
 
   /// Bayangan halus kartu permukaan: rgba(124, 45, 18, 0.07) / #7C2D1212.
   static const Color cardShadow = Color(0x127C2D12);
+
+  /// Bayangan lembut bottom navigation bar: rgba(124, 45, 18, 0.05) / #7C2D120D.
+  static const Color bottomNavShadow = Color(0x0D7C2D12);
 }

@@ -22,6 +22,9 @@ class LoginViewModel extends ChangeNotifier {
   bool _isSubmitting = false;
   bool get isSubmitting => _isSubmitting;
 
+  bool _isAdminLogin = false;
+  bool get isAdminLogin => _isAdminLogin;
+
   String? _emailError;
   String? get emailError => _emailError;
 
@@ -82,6 +85,7 @@ class LoginViewModel extends ChangeNotifier {
     _emailError = nextEmailError;
     _passwordError = nextPasswordError;
     _submitError = null;
+    _isAdminLogin = false;
 
     if (_emailError != null || _passwordError != null) {
       notifyListeners();
@@ -92,11 +96,17 @@ class LoginViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      await _authRepository.login(
+      final authResponse = await _authRepository.login(
         email: email,
         password: password,
         rememberMe: _rememberMe,
       );
+      final dto = authResponse.user;
+      if (dto != null) {
+        _isAdminLogin = dto.toDomain(existingPets: const []).isAdmin;
+      } else {
+        _isAdminLogin = email.toLowerCase().startsWith('admin@');
+      }
       return true;
     } on ApiException catch (e) {
       _submitError = e.message;
