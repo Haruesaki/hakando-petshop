@@ -8,10 +8,13 @@ import '../../../../domain/models/transaction_models.dart';
 class CartViewModel extends ChangeNotifier {
   CartViewModel({CatalogRepository? catalogRepository})
       : _catalogRepository = catalogRepository ?? CatalogRepository.shared {
-    _catalogRepository.cartItemsListenable.addListener(notifyListeners);
+    _catalogRepository.cartItemsListenable.addListener(_onRepositoryCartChanged);
   }
 
   final CatalogRepository _catalogRepository;
+
+  bool _isSyncing = false;
+  bool _disposed = false;
 
   List<CartItem> get items => _catalogRepository.cartItems;
 
@@ -35,10 +38,38 @@ class CartViewModel extends ChangeNotifier {
 
   bool get hasSelectedItems => selectedItems.isNotEmpty;
 
+  bool get isSyncing => _isSyncing;
+
+  String? get errorMessage => _catalogRepository.cartError;
+
+  List<CartItem> get unavailableItems =>
+      _catalogRepository.unavailableCartItems;
+
+  Set<String> get unavailableItemKeys =>
+      _catalogRepository.unavailableCartItemKeys;
+
+  bool get hasUnavailableItems => _catalogRepository.hasUnavailableCartItems;
+
   PromoVoucher? get appliedVoucher => _catalogRepository.appliedVoucher;
 
   List<PromoVoucher> get availableVouchers =>
       CatalogRepository.availableVouchers;
+
+  /// Menyinkronkan keranjang belanja dari server saat remote API aktif & login.
+  Future<void> syncCart() async {
+    if (_isSyncing || _disposed) return;
+
+    _isSyncing = true;
+    notifyListeners();
+    try {
+      await _catalogRepository.syncCartFromApi();
+    } finally {
+      _isSyncing = false;
+      if (!_disposed) {
+        notifyListeners();
+      }
+    }
+  }
 
   void toggleSelectAll() {
     _catalogRepository.toggleSelectAllCartItems(!allSelected);
@@ -48,30 +79,58 @@ class CartViewModel extends ChangeNotifier {
     _catalogRepository.toggleCartItemSelected(itemKey);
   }
 
-  void incrementItem(String itemKey, int currentQuantity) {
-    _catalogRepository.updateCartItemQuantity(itemKey, currentQuantity + 1);
+  Future<void> incrementItem(String itemKey, int currentQuantity) {
+    return _runCartMutation(
+      () => _catalogRepository.updateCartItemQuantityAsync(
+        itemKey,
+        currentQuantity + 1,
+      ),
+    );
   }
 
-  void decrementItem(String itemKey, int currentQuantity) {
+  Future<void> decrementItem(String itemKey, int currentQuantity) async {
     if (currentQuantity <= 1) return;
-    _catalogRepository.updateCartItemQuantity(itemKey, currentQuantity - 1);
+    await _runCartMutation(
+      () => _catalogRepository.updateCartItemQuantityAsync(
+        itemKey,
+        currentQuantity - 1,
+      ),
+    );
   }
 
-  void removeItem(String itemKey) {
-    _catalogRepository.removeCartItem(itemKey);
+  Future<void> removeItem(String itemKey) {
+    return _runCartMutation(
+      () => _catalogRepository.removeCartItemAsync(itemKey),
+    );
   }
 
-  void removeSelectedItems() {
-    _catalogRepository.removeSelectedCartItems();
+  Future<void> removeSelectedItems() {
+    return _runCartMutation(_catalogRepository.removeSelectedCartItemsAsync);
   }
 
   void selectVoucher(PromoVoucher? voucher) {
     _catalogRepository.selectVoucher(voucher);
   }
 
+  Future<void> _runCartMutation(Future<void> Function() action) async {
+    await action();
+    if (!_disposed && _catalogRepository.cartError != null) {
+      notifyListeners();
+    }
+  }
+
+  void _onRepositoryCartChanged() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
   @override
   void dispose() {
-    _catalogRepository.cartItemsListenable.removeListener(notifyListeners);
+    _disposed = true;
+    _catalogRepository.cartItemsListenable.removeListener(
+      _onRepositoryCartChanged,
+    );
     super.dispose();
   }
 }

@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../../domain/models/catalog_models.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/widgets/hakando_network_image.dart';
 import '../../../core/widgets/hakando_tap_scale.dart';
 
 /// Bagian grid kategori Beranda yang mendukung state ringkas (05)
@@ -187,11 +187,12 @@ class _CategoryTile extends StatelessWidget {
                 ],
               ),
               child: Center(
-                child: SvgPicture.asset(
-                  category.iconAsset,
+                child: HakandoNetworkImage(
+                  imageUrl: category.imageUrl,
+                  fallbackAsset: category.iconAsset,
                   width: 22,
                   height: 22,
-                  excludeFromSemantics: true,
+                  borderRadius: BorderRadius.circular(6),
                 ),
               ),
             ),

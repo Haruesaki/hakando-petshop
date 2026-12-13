@@ -4,6 +4,7 @@ import '../../../../domain/models/catalog_models.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/widgets/hakando_network_image.dart';
 import '../../../core/widgets/hakando_product_card.dart';
 import '../../../core/widgets/hakando_tap_scale.dart';
 
@@ -93,40 +94,58 @@ class HomeBestSellersSection extends StatelessWidget {
           ],
         ),
         const SizedBox(height: AppSpacing.xs),
-        for (int r = 0; r < rows.length; r++) ...[
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: HakandoProductCard(
-                    name: rows[r][0].name,
-                    category: rows[r][0].categoryLabel,
-                    priceLabel: rows[r][0].formattedPrice,
-                    rating: rows[r][0].rating,
-                    soldCount: rows[r][0].soldCount,
-                    onTap: () => onProductTap(rows[r][0]),
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: rows[r].length > 1
-                      ? HakandoProductCard(
-                          name: rows[r][1].name,
-                          category: rows[r][1].categoryLabel,
-                          priceLabel: rows[r][1].formattedPrice,
-                          rating: rows[r][1].rating,
-                          soldCount: rows[r][1].soldCount,
-                          onTap: () => onProductTap(rows[r][1]),
-                        )
-                      : const SizedBox.shrink(),
-                ),
-              ],
+        if (products.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
+              border: Border.all(color: AppColors.warmBorder),
             ),
-          ),
-          if (r < rows.length - 1) const SizedBox(height: 12),
-        ],
+            child: Text(
+              'Belum ada produk pilihan saat ini.',
+              textAlign: TextAlign.center,
+              style: AppTypography.bodyMd.copyWith(color: AppColors.mutedText),
+            ),
+          )
+        else
+          for (int r = 0; r < rows.length; r++) ...[
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: _buildProductCard(rows[r][0])),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: rows[r].length > 1
+                        ? _buildProductCard(rows[r][1])
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ),
+            ),
+            if (r < rows.length - 1) const SizedBox(height: 12),
+          ],
       ],
+    );
+  }
+
+  Widget _buildProductCard(ProductItem product) {
+    return HakandoProductCard(
+      name: product.name,
+      category: product.categoryLabel,
+      priceLabel: product.formattedPrice,
+      rating: product.rating,
+      soldCount: product.soldCount,
+      imageWidget: HakandoNetworkImage(
+        imageUrl: product.imageUrl,
+        fallbackAsset: 'assets/icons/ic_product_placeholder.svg',
+        width: double.infinity,
+        height: double.infinity,
+        fit: BoxFit.cover,
+        fallbackSize: 48,
+      ),
+      onTap: () => onProductTap(product),
     );
   }
 }

@@ -6,6 +6,7 @@ import '../../../../domain/models/transaction_models.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/widgets/hakando_network_image.dart';
 import '../../../core/widgets/hakando_primary_button.dart';
 import '../../../core/widgets/hakando_quantity_stepper.dart';
 import '../../../core/widgets/hakando_tap_scale.dart';
@@ -85,6 +86,7 @@ class CartItemCard extends StatelessWidget {
     required this.onIncrement,
     required this.onDecrement,
     required this.onRemove,
+    this.isUnavailable = false,
   });
 
   final CartItem item;
@@ -92,10 +94,15 @@ class CartItemCard extends StatelessWidget {
   final VoidCallback onIncrement;
   final VoidCallback onDecrement;
   final VoidCallback onRemove;
+  final bool isUnavailable;
 
   @override
   Widget build(BuildContext context) {
     final isLargeText = MediaQuery.textScalerOf(context).scale(1) >= 1.5;
+    final isOutOfStock = item.product.stock <= 0;
+    final showUnavailableState = isUnavailable || isOutOfStock;
+    final unavailableLabel =
+        isOutOfStock ? 'Stok habis' : 'Produk tidak aktif';
 
     final deleteButton = Tooltip(
       excludeFromSemantics: true,
@@ -129,7 +136,7 @@ class CartItemCard extends StatelessWidget {
     final stepper = HakandoQuantityStepper(
       quantity: item.quantity,
       onDecrement: item.quantity > 1 ? onDecrement : null,
-      onIncrement: onIncrement,
+      onIncrement: showUnavailableState ? null : onIncrement,
     );
 
     final thumbnail = ExcludeSemantics(
@@ -140,16 +147,36 @@ class CartItemCard extends StatelessWidget {
           color: AppColors.canvas,
           borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
         ),
-        child: Center(
-          child: SvgPicture.asset(
-            'assets/icons/ic_promo_paw.svg',
-            width: 28,
-            height: 28,
-            colorFilter: const ColorFilter.mode(
+        child: Opacity(
+          opacity: showUnavailableState ? 0.55 : 1.0,
+          child: HakandoNetworkImage(
+            imageUrl: item.product.imageUrl,
+            fallbackAsset: 'assets/icons/ic_promo_paw.svg',
+            width: 60,
+            height: 60,
+            fallbackSize: 28,
+            fallbackColorFilter: const ColorFilter.mode(
               AppColors.primary,
               BlendMode.srcIn,
             ),
+            borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
           ),
+        ),
+      ),
+    );
+
+    final unavailableBadge = Container(
+      margin: const EdgeInsets.only(top: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: AppColors.dangerTint,
+        borderRadius: BorderRadius.circular(AppSpacing.radiusXs),
+      ),
+      child: Text(
+        unavailableLabel,
+        style: AppTypography.captionSmall.copyWith(
+          color: AppColors.dangerDark,
+          fontWeight: FontWeight.w700,
         ),
       ),
     );
@@ -159,7 +186,11 @@ class CartItemCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
-        border: Border.all(color: AppColors.warmBorder),
+        border: Border.all(
+          color: showUnavailableState
+              ? AppColors.danger.withValues(alpha: 0.45)
+              : AppColors.warmBorder,
+        ),
         boxShadow: const [
           BoxShadow(
             color: AppColors.cardShadow,
@@ -189,7 +220,11 @@ class CartItemCard extends StatelessWidget {
                         children: [
                           Text(
                             item.product.name,
-                            style: AppTypography.bodySemiBold,
+                            style: AppTypography.bodySemiBold.copyWith(
+                              color: showUnavailableState
+                                  ? AppColors.mutedText
+                                  : AppColors.ink,
+                            ),
                           ),
                           const SizedBox(height: 2),
                           Text(
@@ -198,6 +233,7 @@ class CartItemCard extends StatelessWidget {
                               color: AppColors.mutedText,
                             ),
                           ),
+                          if (showUnavailableState) unavailableBadge,
                         ],
                       ),
                     ),
@@ -215,7 +251,9 @@ class CartItemCard extends StatelessWidget {
                       Text(
                         item.formattedLineTotal,
                         style: AppTypography.title.copyWith(
-                          color: AppColors.primaryCta,
+                          color: showUnavailableState
+                              ? AppColors.mutedText
+                              : AppColors.primaryCta,
                         ),
                       ),
                       Row(
@@ -246,7 +284,11 @@ class CartItemCard extends StatelessWidget {
                         item.product.name,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: AppTypography.bodySemiBold,
+                        style: AppTypography.bodySemiBold.copyWith(
+                          color: showUnavailableState
+                              ? AppColors.mutedText
+                              : AppColors.ink,
+                        ),
                       ),
                       const SizedBox(height: 2),
                       Text(
@@ -257,6 +299,7 @@ class CartItemCard extends StatelessWidget {
                           color: AppColors.mutedText,
                         ),
                       ),
+                      if (showUnavailableState) unavailableBadge,
                       const SizedBox(height: 4),
                       Row(
                         children: [
@@ -266,7 +309,9 @@ class CartItemCard extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: AppTypography.title.copyWith(
-                                color: AppColors.primaryCta,
+                                color: showUnavailableState
+                                    ? AppColors.mutedText
+                                    : AppColors.primaryCta,
                               ),
                             ),
                           ),

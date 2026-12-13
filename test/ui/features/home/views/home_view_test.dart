@@ -1,11 +1,25 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hakando/app/app_routes.dart';
 import 'package:hakando/data/repositories/catalog_repository.dart';
+import 'package:hakando/data/services/api_client.dart';
+import 'package:hakando/data/services/auth_session_bus.dart';
+import 'package:hakando/data/services/cached_catalog_service.dart';
+import 'package:hakando/data/services/cart_api_service.dart';
+import 'package:hakando/data/services/cart_sync_service.dart';
+import 'package:hakando/data/services/catalog_api_service.dart';
+import 'package:hakando/data/services/catalog_cache_store.dart';
+import 'package:hakando/data/services/token_storage_service.dart';
 import 'package:hakando/ui/core/theme/app_theme.dart';
+import 'package:hakando/ui/core/widgets/hakando_network_image.dart';
 import 'package:hakando/ui/features/home/view_models/home_view_model.dart';
 import 'package:hakando/ui/features/home/views/home_view.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 void main() {
   setUpAll(() {
@@ -127,6 +141,122 @@ void main() {
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
       await expectLater(tester, meetsGuideline(textContrastGuideline));
       expect(find.text('Aksesoris'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    } finally {
+      semanticsHandle.dispose();
+    }
+  });
+
+  testWidgets(
+      'HomeView merender data remote, fallback HakandoNetworkImage, dan banner error muat ulang',
+      (WidgetTester tester) async {
+    configureViewport(tester);
+    final semanticsHandle = tester.ensureSemantics();
+    try {
+      FlutterSecureStorage.setMockInitialValues({});
+      final tokenStorage = TokenStorageService();
+      final sessionBus = AuthSessionBus();
+      addTearDown(() async => sessionBus.dispose());
+
+      var failCatalog = true;
+      final apiClient = ApiClient(
+        httpClient: MockClient((request) async {
+          if (failCatalog) {
+            return http.Response(
+              jsonEncode({'success': false, 'message': 'Server sedang sibuk'}),
+              500,
+            );
+          }
+          if (request.url.path == '/api/categories') {
+            return http.Response(
+              jsonEncode({
+                'success': true,
+                'data': [
+                  {
+                    'id': 11,
+                    'name': 'Nutrisi Anabul',
+                    'slug': 'makanan-kucing',
+                    'description': 'Pilihan bergizi',
+                    'image_url': 'https://example.invalid/cat-broken.png',
+                    'is_active': true,
+                    'products_count': 2,
+                  },
+                ],
+                'meta': {'current_page': 1, 'last_page': 1, 'total': 1},
+              }),
+              200,
+            );
+          }
+          if (request.url.path == '/api/products') {
+            return http.Response(
+              jsonEncode({
+                'success': true,
+                'data': [
+                  {
+                    'id': 201,
+                    'name': 'Vitamin Super Panjang Anabul 500ml',
+                    'sku': 'VIT-500',
+                    'description': 'Suplemen lengkap',
+                    'price': '12500000',
+                    'stock': 4,
+                    'is_active': true,
+                    'image_url': '',
+                    'category': {
+                      'id': 11,
+                      'name': 'Nutrisi Anabul',
+                      'slug': 'makanan-kucing',
+                    },
+                  },
+                ],
+                'meta': {'current_page': 1, 'last_page': 1, 'total': 1},
+              }),
+              200,
+            );
+          }
+          return http.Response('{}', 404);
+        }),
+        tokenStorage: tokenStorage,
+        sessionBus: sessionBus,
+        baseUrl: 'https://mola.forloop.my.id/api',
+        apiKey: 'test-key',
+      );
+      final cartSyncService = CartSyncService(
+        cartApiService: CartApiService(apiClient: apiClient),
+        sessionBus: sessionBus,
+      );
+      addTearDown(cartSyncService.dispose);
+
+      final repo = CatalogRepository(
+        cachedCatalogService: CachedCatalogService(
+          catalogApiService: CatalogApiService(apiClient: apiClient),
+          cacheStore: CatalogCacheStore(),
+        ),
+        cartSyncService: cartSyncService,
+        tokenStorage: tokenStorage,
+        enableRemoteApi: true,
+      );
+      final viewModel = HomeViewModel(catalogRepository: repo);
+      addTearDown(viewModel.dispose);
+
+      await tester.pumpWidget(wrapApp(viewModel));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Server sedang sibuk'), findsOneWidget);
+      expect(find.text('Muat Ulang'), findsOneWidget);
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+
+      failCatalog = false;
+      await tester.tap(find.bySemanticsLabel('Muat ulang katalog'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Server sedang sibuk'), findsNothing);
+      expect(find.text('Nutrisi Anabul'), findsAtLeastNWidgets(1));
+      expect(find.text('Vitamin Super Panjang Anabul 500ml'), findsOneWidget);
+      expect(find.text('Rp 12.500.000'), findsOneWidget);
+      expect(find.byType(HakandoNetworkImage), findsAtLeastNWidgets(2));
       expect(tester.takeException(), isNull);
     } finally {
       semanticsHandle.dispose();

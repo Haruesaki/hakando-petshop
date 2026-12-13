@@ -4,6 +4,8 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:hakando/app/app_routes.dart';
 import 'package:hakando/data/models/auth_response.dart';
 import 'package:hakando/data/repositories/auth_repository.dart';
+import 'package:hakando/data/repositories/registration_repository.dart';
+import 'package:hakando/data/services/api_client.dart';
 import 'package:hakando/domain/models/startup_session_result.dart';
 import 'package:hakando/domain/models/user_profile.dart';
 import 'package:hakando/ui/core/theme/app_theme.dart';
@@ -34,6 +36,58 @@ class _StubAuthRepository implements AuthRepository {
 
   @override
   Future<void> logout() async {}
+}
+
+class _FakeRegistrationRepository implements RegistrationRepository {
+  _FakeRegistrationRepository({this.errorToThrow});
+
+  final ApiException? errorToThrow;
+  int registerCallCount = 0;
+  String? lastName;
+  String? lastEmail;
+  String? lastPassword;
+  String? lastPasswordConfirmation;
+  String? lastPhone;
+  bool? lastRememberMe;
+
+  @override
+  Future<AuthResponse> register({
+    required String name,
+    required String email,
+    required String password,
+    String? passwordConfirmation,
+    String? phone,
+    bool rememberMe = false,
+  }) async {
+    registerCallCount++;
+    lastName = name;
+    lastEmail = email;
+    lastPassword = password;
+    lastPasswordConfirmation = passwordConfirmation;
+    lastPhone = phone;
+    lastRememberMe = rememberMe;
+
+    if (errorToThrow != null) {
+      throw errorToThrow!;
+    }
+    return const AuthResponse(token: 'fake-register-token');
+  }
+}
+
+Widget _buildRegisterWithLoginRouteApp(RegisterViewModel viewModel) {
+  return MaterialApp(
+    theme: AppTheme.light,
+    home: RegisterView(viewModel: viewModel),
+    routes: {
+      AppRoutes.login: (context) {
+        final args = ModalRoute.of(context)?.settings.arguments;
+        final notice = args is LoginRouteArguments ? args.noticeMessage : null;
+        return Scaffold(
+          body: Center(child: Text(notice ?? 'Halaman Masuk')),
+        );
+      },
+    },
+  );
 }
 
 Widget _buildRegisterTestApp(
@@ -262,5 +316,75 @@ void main() {
     } finally {
       semanticsHandle.dispose();
     }
+  });
+
+  Future<void> fillAndSubmitValidRegisterForm(WidgetTester tester) async {
+    final textFields = find.byType(TextField);
+    await tester.enterText(textFields.at(0), 'Siti Rahma');
+    await tester.enterText(textFields.at(1), 'siti@hakando.id');
+    await tester.enterText(textFields.at(2), '081234567890');
+    await tester.enterText(textFields.at(3), 'rahasia123');
+    await tester.enterText(textFields.at(4), 'rahasia123');
+
+    final termsCheckbox =
+        find.text('Saya setuju dengan Syarat & Ketentuan Hakando');
+    await tester.ensureVisible(termsCheckbox);
+    await tester.tap(termsCheckbox);
+    await tester.pump();
+
+    final submitBtn = find.text('Daftar Sekarang');
+    await tester.ensureVisible(submitBtn);
+    await tester.tap(submitBtn);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets(
+      'Memanggil RegistrationRepository.register saat onRegister null dan menavigasi ke Masuk',
+      (WidgetTester tester) async {
+    configureViewport(tester);
+    final fakeRepo = _FakeRegistrationRepository();
+    final viewModel = RegisterViewModel(registrationRepository: fakeRepo);
+    addTearDown(viewModel.dispose);
+
+    await tester.pumpWidget(_buildRegisterWithLoginRouteApp(viewModel));
+    await tester.pumpAndSettle();
+    await fillAndSubmitValidRegisterForm(tester);
+
+    expect(fakeRepo.registerCallCount, 1);
+    expect(fakeRepo.lastName, 'Siti Rahma');
+    expect(fakeRepo.lastEmail, 'siti@hakando.id');
+    expect(fakeRepo.lastPhone, '081234567890');
+    expect(fakeRepo.lastPassword, 'rahasia123');
+    expect(fakeRepo.lastPasswordConfirmation, 'rahasia123');
+    expect(fakeRepo.lastRememberMe, isFalse);
+    expect(
+      find.text(
+        'Akun siti@hakando.id berhasil dibuat. Silakan masuk dengan akun baru Anda.',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets(
+      'Menampilkan SnackBar error ApiException saat RegistrationRepository gagal',
+      (WidgetTester tester) async {
+    configureViewport(tester);
+    final fakeRepo = _FakeRegistrationRepository(
+      errorToThrow: const ApiException(
+        'Email sudah terdaftar.',
+        statusCode: 422,
+      ),
+    );
+    final viewModel = RegisterViewModel(registrationRepository: fakeRepo);
+    addTearDown(viewModel.dispose);
+
+    await tester.pumpWidget(_buildRegisterWithLoginRouteApp(viewModel));
+    await tester.pumpAndSettle();
+    await fillAndSubmitValidRegisterForm(tester);
+
+    expect(fakeRepo.registerCallCount, 1);
+    expect(viewModel.submitError, 'Email sudah terdaftar.');
+    expect(find.text('Email sudah terdaftar.'), findsOneWidget);
+    expect(find.byType(RegisterView), findsOneWidget);
   });
 }

@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../../../data/repositories/registration_repository.dart';
+import '../../../../data/services/api_client.dart';
+
 /// Callback opsional untuk integrasi proses pendaftaran akun pada tahap backend.
 typedef RegisterSubmitCallback = Future<void> Function({
   required String fullName,
@@ -8,12 +11,17 @@ typedef RegisterSubmitCallback = Future<void> Function({
   required String password,
 });
 
-/// Mengelola state UI, validasi form inline, dan simulasi pendaftaran lokal
+/// Mengelola state UI, validasi form inline, dan pendaftaran akun
 /// untuk layar 04 - Daftar.
 class RegisterViewModel extends ChangeNotifier {
-  RegisterViewModel({this.onRegister});
+  RegisterViewModel({
+    this.onRegister,
+    RegistrationRepository? registrationRepository,
+  }) : _registrationRepository =
+            registrationRepository ?? RegistrationRepository();
 
   final RegisterSubmitCallback? onRegister;
+  final RegistrationRepository _registrationRepository;
 
   final TextEditingController fullNameController = TextEditingController();
   final TextEditingController emailController = TextEditingController();
@@ -124,8 +132,8 @@ class RegisterViewModel extends ChangeNotifier {
     }
   }
 
-  /// Memvalidasi seluruh input pendaftaran dan menjalankan pendaftaran lokal
-  /// (atau callback backend bila disediakan).
+  /// Memvalidasi seluruh input pendaftaran dan menjalankan pendaftaran melalui
+  /// [RegistrationRepository] (atau callback [onRegister] bila disediakan).
   Future<bool> submitRegister() async {
     if (_isSubmitting) return false;
 
@@ -168,8 +176,19 @@ class RegisterViewModel extends ChangeNotifier {
           phone: phone,
           password: password,
         );
+      } else {
+        await _registrationRepository.register(
+          name: fullName,
+          email: email,
+          phone: phone.isEmpty ? null : phone,
+          password: password,
+          passwordConfirmation: confirmPassword,
+        );
       }
       return true;
+    } on ApiException catch (e) {
+      _submitError = e.message;
+      return false;
     } catch (error) {
       _submitError = error.toString();
       return false;

@@ -6,6 +6,9 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:hakando/app/app_routes.dart';
 import 'package:hakando/data/models/auth_response.dart';
 import 'package:hakando/data/repositories/auth_repository.dart';
+import 'package:hakando/data/repositories/catalog_repository.dart';
+import 'package:hakando/data/repositories/profile_repository.dart';
+import 'package:hakando/data/services/api_client.dart';
 import 'package:hakando/data/services/connectivity_service.dart';
 import 'package:hakando/domain/models/startup_session_result.dart';
 import 'package:hakando/domain/models/user_profile.dart';
@@ -57,6 +60,97 @@ class _FakeConnectivityService extends ConnectivityService {
   void dispose() {
     _controller.close();
   }
+}
+
+class _FakeProfileRepository implements ProfileRepository {
+  _FakeProfileRepository({required this.currentProfile});
+
+  UserProfile currentProfile;
+  int updateCalls = 0;
+  int uploadCalls = 0;
+  int deleteCalls = 0;
+  String? lastFullName;
+  String? lastPhone;
+  String? lastAddress;
+  String? lastCity;
+  String? lastProvince;
+  List<int>? lastUploadedBytes;
+  String? lastUploadedFilename;
+  String? nextUpdateError;
+  String nextAvatarUrl = 'https://mola.forloop.my.id/storage/avatars/baru.jpg';
+
+  @override
+  Future<UserProfile> fetchProfile({required List<PetItem> existingPets}) async {
+    return currentProfile.copyWith(pets: existingPets);
+  }
+
+  @override
+  Future<UserProfile> updateProfile({
+    String? name,
+    String? email,
+    String? phone,
+    String? fullName,
+    String? gender,
+    String? birthDate,
+    String? address,
+    String? city,
+    String? province,
+    String? postalCode,
+    List<PetItem> existingPets = const [],
+  }) async {
+    updateCalls++;
+    if (nextUpdateError != null) {
+      throw ApiException(nextUpdateError!);
+    }
+    lastFullName = fullName ?? name;
+    lastPhone = phone;
+    lastAddress = address;
+    lastCity = city;
+    lastProvince = province;
+    currentProfile = currentProfile.copyWith(
+      name: lastFullName ?? currentProfile.name,
+      phone: phone,
+      address: address,
+      city: city,
+      province: province,
+      pets: existingPets,
+    );
+    return currentProfile;
+  }
+
+  @override
+  Future<String?> uploadAvatar({
+    String? filePath,
+    List<int>? fileBytes,
+    String? filename,
+  }) async {
+    uploadCalls++;
+    lastUploadedBytes = fileBytes;
+    lastUploadedFilename = filename;
+    currentProfile = currentProfile.copyWith(avatarUrl: nextAvatarUrl);
+    return nextAvatarUrl;
+  }
+
+  @override
+  Future<void> deleteAvatar() async {
+    deleteCalls++;
+    currentProfile = UserProfile(
+      name: currentProfile.name,
+      email: currentProfile.email,
+      role: currentProfile.role,
+      membershipLabel: currentProfile.membershipLabel,
+      pets: currentProfile.pets,
+      phone: currentProfile.phone,
+      avatarUrl: null,
+      address: currentProfile.address,
+      city: currentProfile.city,
+      province: currentProfile.province,
+      hasUnreadNotification: currentProfile.hasUnreadNotification,
+    );
+  }
+
+  @override
+  Future<UserProfile?> getCachedProfile() async => currentProfile;
 }
 
 void main() {
@@ -395,5 +489,156 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Kembali'));
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('Chat'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Header Profil meneruskan cartCount reaktif dan Edit Profil menyimpan perubahan serta upload/hapus avatar',
+      (WidgetTester tester) async {
+    configureViewport(tester);
+    final semanticsHandle = tester.ensureSemantics();
+    try {
+      const initialProfile = UserProfile(
+        name: 'Budi Santoso',
+        email: 'budi@example.com',
+        membershipLabel: 'Sahabat Hakando',
+        phone: '081200001111',
+        address: 'Jl. Melati No. 5',
+        city: 'Bandar Lampung',
+        province: 'Lampung',
+        pets: [PetItem(id: '1', name: 'Mochi', breed: 'Kucing Persia')],
+      );
+
+      final fakeAuth = _FakeAuthRepository(
+        const StartupSessionResult(
+          status: StartupSessionStatus.authenticatedOnline,
+          profile: initialProfile,
+        ),
+      );
+      final fakeProfileRepo =
+          _FakeProfileRepository(currentProfile: initialProfile);
+      final catalogRepo = CatalogRepository(initialCartCount: 2);
+      final fakeConnectivity = _FakeConnectivityService();
+      addTearDown(fakeConnectivity.dispose);
+
+      final viewModel = ProfileViewModel(
+        initialProfile: initialProfile,
+        initialOffline: false,
+        initialVerifiedOnline: true,
+        authRepository: fakeAuth,
+        profileRepository: fakeProfileRepo,
+        catalogRepository: catalogRepo,
+        connectivityService: fakeConnectivity,
+        onPickAvatar: () async => const SelectedAvatarFile(
+          bytes: [10, 20, 30, 40],
+          filename: 'avatar_baru.jpg',
+        ),
+      );
+      addTearDown(viewModel.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          onGenerateRoute: AppRoutes.onGenerateRoute,
+          home: ProfileView(
+            initialProfile: initialProfile,
+            initialOffline: false,
+            initialVerifiedOnline: true,
+            viewModel: viewModel,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Badge keranjang awal sesuai CatalogRepository (2) dan ikut berubah saat item ditambah.
+      expect(find.bySemanticsLabel('Keranjang, 2 barang'), findsOneWidget);
+      catalogRepo.addToCart(
+        product: catalogRepo.getAllProducts().first,
+        variant: 'Standar',
+      );
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Keranjang, 3 barang'), findsOneWidget);
+
+      // Buka sheet Edit Profil dari tombol kartu profil.
+      await tester.tap(find.bySemanticsLabel('Edit Profil').first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Edit Profil & Foto'), findsOneWidget);
+      expect(find.text('Budi Santoso'), findsWidgets);
+
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+
+      // Upload avatar via onPickAvatar.
+      await tester.tap(find.text('Pilih Foto'));
+      await tester.pumpAndSettle();
+
+      expect(fakeProfileRepo.uploadCalls, 1);
+      expect(fakeProfileRepo.lastUploadedBytes, [10, 20, 30, 40]);
+      expect(fakeProfileRepo.lastUploadedFilename, 'avatar_baru.jpg');
+      expect(
+        viewModel.profile.avatarUrl,
+        'https://mola.forloop.my.id/storage/avatars/baru.jpg',
+      );
+      expect(find.text('Foto profil berhasil diperbarui.'), findsOneWidget);
+
+      // Hapus avatar.
+      await tester.tap(find.text('Hapus Foto'));
+      await tester.pumpAndSettle();
+
+      expect(fakeProfileRepo.deleteCalls, 1);
+      expect(viewModel.profile.avatarUrl, isNull);
+      expect(find.text('Foto profil berhasil dihapus.'), findsOneWidget);
+
+      // Uji penanganan error saat simpan profil gagal.
+      fakeProfileRepo.nextUpdateError = 'Gagal menyimpan perubahan ke server';
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Nama Lengkap'),
+        'Budi Wijaya',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Nomor Telepon'),
+        '081299998888',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Alamat'),
+        'Jl. Kenanga No. 10',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Kota'),
+        'Metro',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Provinsi'),
+        'Lampung',
+      );
+
+      await tester.ensureVisible(find.text('Simpan'));
+      await tester.tap(find.text('Simpan'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Gagal menyimpan perubahan ke server'), findsOneWidget);
+      expect(find.text('Edit Profil & Foto'), findsOneWidget);
+
+      // Simpan sukses.
+      fakeProfileRepo.nextUpdateError = null;
+      await tester.ensureVisible(find.text('Simpan'));
+      await tester.tap(find.text('Simpan'));
+      await tester.pumpAndSettle();
+
+      expect(fakeProfileRepo.lastFullName, 'Budi Wijaya');
+      expect(fakeProfileRepo.lastPhone, '081299998888');
+      expect(fakeProfileRepo.lastAddress, 'Jl. Kenanga No. 10');
+      expect(fakeProfileRepo.lastCity, 'Metro');
+      expect(fakeProfileRepo.lastProvince, 'Lampung');
+      expect(viewModel.profile.name, 'Budi Wijaya');
+      expect(viewModel.profile.pets.length, 1);
+      expect(find.text('Edit Profil & Foto'), findsNothing);
+      expect(find.text('Profil berhasil diperbarui.'), findsOneWidget);
+      expect(find.text('Budi Wijaya'), findsOneWidget);
+    } finally {
+      semanticsHandle.dispose();
+    }
   });
 }

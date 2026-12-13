@@ -4,7 +4,9 @@ import '../../../../domain/models/catalog_models.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/widgets/hakando_network_image.dart';
 import '../../../core/widgets/hakando_product_card.dart';
+import '../../../core/widgets/hakando_secondary_button.dart';
 import '../../../core/widgets/hakando_tap_scale.dart';
 
 /// Baris meta jumlah produk dan pemicu urutkan untuk Mall & Detail Kategori.
@@ -139,27 +141,11 @@ class CatalogProductGrid extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: HakandoProductCard(
-                    name: rows[r][0].name,
-                    category: rows[r][0].categoryLabel,
-                    priceLabel: rows[r][0].formattedPrice,
-                    rating: rows[r][0].rating,
-                    soldCount: rows[r][0].soldCount,
-                    onTap: () => onProductTap(rows[r][0]),
-                  ),
-                ),
+                Expanded(child: _buildProductCard(rows[r][0])),
                 const SizedBox(width: 14),
                 Expanded(
                   child: rows[r].length > 1
-                      ? HakandoProductCard(
-                          name: rows[r][1].name,
-                          category: rows[r][1].categoryLabel,
-                          priceLabel: rows[r][1].formattedPrice,
-                          rating: rows[r][1].rating,
-                          soldCount: rows[r][1].soldCount,
-                          onTap: () => onProductTap(rows[r][1]),
-                        )
+                      ? _buildProductCard(rows[r][1])
                       : const SizedBox.shrink(),
                 ),
               ],
@@ -168,6 +154,196 @@ class CatalogProductGrid extends StatelessWidget {
           if (r < rows.length - 1) const SizedBox(height: 12),
         ],
       ],
+    );
+  }
+
+  Widget _buildProductCard(ProductItem product) {
+    return HakandoProductCard(
+      name: product.name,
+      category: product.categoryLabel,
+      priceLabel: product.formattedPrice,
+      rating: product.rating,
+      soldCount: product.soldCount,
+      imageWidget: HakandoNetworkImage(
+        imageUrl: product.imageUrl,
+        fallbackAsset: 'assets/icons/ic_product_placeholder.svg',
+        width: double.infinity,
+        height: double.infinity,
+        fit: BoxFit.cover,
+        fallbackSize: 48,
+      ),
+      onTap: () => onProductTap(product),
+    );
+  }
+}
+
+/// Banner galat ringan saat sinkronisasi katalog gagal namun data lokal tetap tampil.
+class CatalogErrorBanner extends StatelessWidget {
+  const CatalogErrorBanner({
+    super.key,
+    required this.message,
+    required this.onRetryTap,
+  });
+
+  final String message;
+  final VoidCallback onRetryTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final isLargeText = MediaQuery.textScalerOf(context).scale(1) >= 1.5;
+
+    final retryButton = HakandoTapScale(
+      pressedScale: 0.95,
+      semanticLabel: 'Muat ulang katalog',
+      borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+      onTap: onRetryTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          minWidth: AppSpacing.minTouchTarget,
+          minHeight: AppSpacing.minTouchTarget,
+        ),
+        child: Center(
+          widthFactor: 1.0,
+          heightFactor: 1.0,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Text(
+              'Muat Ulang',
+              style: AppTypography.label.copyWith(
+                color: AppColors.dangerDark,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppColors.dangerTint,
+        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+        border: Border.all(
+          color: AppColors.danger.withValues(alpha: 0.35),
+        ),
+      ),
+      child: isLargeText
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(
+                  container: true,
+                  liveRegion: true,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const ExcludeSemantics(
+                        child: Padding(
+                          padding: EdgeInsets.only(top: 2),
+                          child: Icon(
+                            Icons.error_outline_rounded,
+                            size: 18,
+                            color: AppColors.dangerDark,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          message,
+                          style: AppTypography.caption.copyWith(
+                            color: AppColors.dangerDark,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: retryButton,
+                ),
+              ],
+            )
+          : Row(
+              children: [
+                Expanded(
+                  child: Semantics(
+                    container: true,
+                    liveRegion: true,
+                    child: Row(
+                      children: [
+                        const ExcludeSemantics(
+                          child: Icon(
+                            Icons.error_outline_rounded,
+                            size: 18,
+                            color: AppColors.dangerDark,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            message,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.caption.copyWith(
+                              color: AppColors.dangerDark,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                retryButton,
+              ],
+            ),
+    );
+  }
+}
+
+/// Indikator muat halaman berikutnya atau tombol Muat Lebih Banyak di akhir grid.
+class CatalogPaginationFooter extends StatelessWidget {
+  const CatalogPaginationFooter({
+    super.key,
+    required this.hasMore,
+    required this.isLoadingMore,
+    required this.onLoadMoreTap,
+  });
+
+  final bool hasMore;
+  final bool isLoadingMore;
+  final VoidCallback onLoadMoreTap;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!hasMore && !isLoadingMore) {
+      return const SizedBox.shrink();
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.md),
+      child: isLoadingMore
+          ? Center(
+              child: Semantics(
+                label: 'Memuat produk lainnya',
+                child: const SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.5,
+                    color: AppColors.primaryCta,
+                  ),
+                ),
+              ),
+            )
+          : HakandoSecondaryButton(
+              label: 'Muat Lebih Banyak',
+              isFullWidth: true,
+              onPressed: onLoadMoreTap,
+            ),
     );
   }
 }

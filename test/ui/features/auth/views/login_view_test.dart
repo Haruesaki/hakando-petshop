@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hakando/app/app_routes.dart';
 import 'package:hakando/data/models/auth_response.dart';
+import 'package:hakando/data/models/user_profile_dto.dart';
 import 'package:hakando/data/repositories/auth_repository.dart';
 import 'package:hakando/data/services/api_client.dart';
 import 'package:hakando/domain/models/startup_session_result.dart';
@@ -13,9 +14,13 @@ import 'package:hakando/ui/features/auth/view_models/login_view_model.dart';
 import 'package:hakando/ui/features/auth/views/login_view.dart';
 
 class _FakeAuthRepository implements AuthRepository {
-  _FakeAuthRepository({this.errorToThrow});
+  _FakeAuthRepository({
+    this.errorToThrow,
+    this.response = const AuthResponse(token: 'fake-token-123'),
+  });
 
   final ApiException? errorToThrow;
+  final AuthResponse response;
   String? lastEmail;
   bool? lastRememberMe;
 
@@ -30,7 +35,7 @@ class _FakeAuthRepository implements AuthRepository {
     if (errorToThrow != null) {
       throw errorToThrow!;
     }
-    return const AuthResponse(token: 'fake-token-123');
+    return response;
   }
 
   @override
@@ -51,15 +56,12 @@ Widget _buildLoginTestApp(LoginViewModel viewModel) {
     theme: AppTheme.light,
     home: LoginView(viewModel: viewModel),
     routes: {
-      AppRoutes.profile: (context) {
-        final args = ModalRoute.of(context)?.settings.arguments;
-        final email = args is ProfileRouteArguments
-            ? args.userEmail
-            : (args is String ? args : null);
-        return Scaffold(
-          body: Center(child: Text('Halaman Profil: ${email ?? ''}')),
-        );
-      },
+      AppRoutes.home: (_) => const Scaffold(
+            body: Center(child: Text('Halaman Beranda')),
+          ),
+      AppRoutes.adminHome: (_) => const Scaffold(
+            body: Center(child: Text('Halaman Beranda Admin')),
+          ),
     },
   );
 }
@@ -123,7 +125,7 @@ void main() {
     expect(viewModel.rememberMe, isTrue);
   });
 
-  testWidgets('Validasi inline muncul saat kosong dan navigasi ke profil saat login sukses',
+  testWidgets('Validasi inline muncul saat kosong dan navigasi ke beranda saat login customer sukses',
       (WidgetTester tester) async {
     configureViewport(tester);
     final fakeRepo = _FakeAuthRepository();
@@ -151,7 +153,36 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(fakeRepo.lastEmail, 'siti@hakando.id');
-    expect(find.text('Halaman Profil: siti@hakando.id'), findsOneWidget);
+    expect(find.text('Halaman Beranda'), findsOneWidget);
+  });
+
+  testWidgets('Navigasi ke beranda admin saat login admin sukses',
+      (WidgetTester tester) async {
+    configureViewport(tester);
+    final fakeRepo = _FakeAuthRepository(
+      response: const AuthResponse(
+        token: 'fake-admin-token',
+        user: UserProfileDto(
+          name: 'Admin Hakando',
+          email: 'admin@hakando.id',
+          role: 'admin',
+        ),
+      ),
+    );
+    final viewModel = LoginViewModel(authRepository: fakeRepo);
+    addTearDown(viewModel.dispose);
+
+    await tester.pumpWidget(_buildLoginTestApp(viewModel));
+    await tester.pumpAndSettle();
+
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(0), 'admin@hakando.id');
+    await tester.enterText(fields.at(1), 'rahasia123');
+    await tester.tap(find.text('Masuk'));
+    await tester.pumpAndSettle();
+
+    expect(fakeRepo.lastEmail, 'admin@hakando.id');
+    expect(find.text('Halaman Beranda Admin'), findsOneWidget);
   });
 
   testWidgets('Menampilkan pesan error API saat login gagal',

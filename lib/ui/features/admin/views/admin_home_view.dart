@@ -31,6 +31,10 @@ class _AdminHomeViewState extends State<AdminHomeView> {
     super.initState();
     _ownsViewModel = widget.viewModel == null;
     _viewModel = widget.viewModel ?? AdminDashboardViewModel();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _viewModel.refreshData(force: false);
+    });
   }
 
   @override
@@ -40,77 +44,24 @@ class _AdminHomeViewState extends State<AdminHomeView> {
   }
 
   Future<void> _showQuickStockDialog(AdminProduct product) async {
-    final controller = TextEditingController(text: '${product.stock}');
-    final confirmed = await showDialog<bool>(
+    final rawStock = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
-        ),
-        title: Text('Atur Stok', style: AppTypography.title),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(product.name, style: AppTypography.bodySemiBold),
-            const SizedBox(height: 4),
-            Text(
-              'SKU: ${product.sku}',
-              style: AppTypography.captionSmall.copyWith(
-                color: AppColors.mutedText,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            TextField(
-              controller: controller,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(
-                labelText: 'Jumlah Stok Baru',
-                filled: true,
-                fillColor: AppColors.canvas,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-                ),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(
-              'Batal',
-              style: AppTypography.label.copyWith(color: AppColors.mutedText),
-            ),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(
-              'Simpan',
-              style: AppTypography.label.copyWith(
-                color: AppColors.primaryCta,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-        ],
-      ),
+      builder: (_) => _QuickStockDialog(product: product),
     );
 
-    if (confirmed == true) {
-      final parsed = int.tryParse(controller.text.trim());
-      if (parsed != null && parsed >= 0) {
-        _viewModel.updateStock(product.id, parsed);
-        if (mounted) {
-          showAdminSnackBar(
-            context,
-            'Stok ${product.name} diperbarui menjadi $parsed.',
-          );
-        }
+    if (rawStock == null) return;
+    final parsed = int.tryParse(rawStock.trim());
+    if (parsed != null && parsed >= 0) {
+      final ok = await _viewModel.updateStock(product.id, parsed);
+      if (mounted) {
+        showAdminSnackBar(
+          context,
+          ok
+              ? 'Stok ${product.name} diperbarui menjadi $parsed.'
+              : (_viewModel.lastError ?? 'Gagal memperbarui stok.'),
+        );
       }
     }
-    controller.dispose();
   }
 
   @override
@@ -126,17 +77,31 @@ class _AdminHomeViewState extends State<AdminHomeView> {
           return Scaffold(
             backgroundColor: AppColors.canvas,
             body: SafeArea(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.screenHorizontal,
-                  AppSpacing.screenTop,
-                  AppSpacing.screenHorizontal,
-                  AppSpacing.lg,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Header Beranda + Badge Admin Toko + Chat & Notifikasi
+              child: RefreshIndicator(
+                color: AppColors.primaryCta,
+                onRefresh: _viewModel.refreshData,
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.screenHorizontal,
+                    AppSpacing.screenTop,
+                    AppSpacing.screenHorizontal,
+                    AppSpacing.lg,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (_viewModel.isSyncing)
+                        const Padding(
+                          padding: EdgeInsets.only(bottom: 10),
+                          child: LinearProgressIndicator(
+                            minHeight: 2.5,
+                            semanticsLabel: 'Menyinkronkan data toko',
+                            color: AppColors.primaryCta,
+                            backgroundColor: AppColors.secondaryTint,
+                          ),
+                        ),
+                      // Header Beranda + Badge Admin Toko + Chat & Notifikasi
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -144,10 +109,12 @@ class _AdminHomeViewState extends State<AdminHomeView> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
+                              Wrap(
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 10,
+                                runSpacing: 6,
                                 children: [
                                   Text('Beranda', style: AppTypography.h1),
-                                  const SizedBox(width: 10),
                                   const AdminPillBadge(
                                     label: 'Admin Toko',
                                     backgroundColor: AppColors.secondaryTint,
@@ -273,10 +240,16 @@ class _AdminHomeViewState extends State<AdminHomeView> {
                                 borderRadius:
                                     BorderRadius.circular(AppSpacing.radiusMd),
                               ),
-                              child: Text(
-                                '+ Tambah Produk',
-                                style: AppTypography.buttonPrimary.copyWith(
-                                  fontSize: 14,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 8),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    '+ Tambah Produk',
+                                    style: AppTypography.buttonPrimary.copyWith(
+                                      fontSize: 14,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
@@ -299,11 +272,17 @@ class _AdminHomeViewState extends State<AdminHomeView> {
                                     BorderRadius.circular(AppSpacing.radiusMd),
                                 border: Border.all(color: AppColors.warmBorder),
                               ),
-                              child: Text(
-                                '+ Tambah Kategori',
-                                style: AppTypography.buttonPrimary.copyWith(
-                                  fontSize: 14,
-                                  color: AppColors.primaryCta,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 8),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    '+ Tambah Kategori',
+                                    style: AppTypography.buttonPrimary.copyWith(
+                                      fontSize: 14,
+                                      color: AppColors.primaryCta,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
@@ -422,40 +401,50 @@ class _AdminHomeViewState extends State<AdminHomeView> {
                         horizontal: AppSpacing.md,
                         vertical: 12,
                       ),
-                      child: Column(
-                        children: [
-                          for (int i = 0; i < activities.length; i++) ...[
-                            Row(
+                      child: activities.isEmpty
+                          ? Text(
+                              'Belum ada aktivitas terbaru.',
+                              style: AppTypography.bodyMd.copyWith(
+                                fontSize: 13.5,
+                                color: AppColors.mutedText,
+                              ),
+                            )
+                          : Column(
                               children: [
-                                Expanded(
-                                  child: Text(
-                                    activities[i].summary,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: AppTypography.label.copyWith(
-                                      color: AppColors.ink,
-                                    ),
+                                for (int i = 0; i < activities.length; i++) ...[
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          activities[i].summary,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: AppTypography.label.copyWith(
+                                            color: AppColors.ink,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        activities[i].timeLabel,
+                                        style: AppTypography.captionSmall
+                                            .copyWith(
+                                          color: AppColors.mutedText,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  activities[i].timeLabel,
-                                  style: AppTypography.captionSmall.copyWith(
-                                    color: AppColors.mutedText,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
+                                  if (i < activities.length - 1)
+                                    const SizedBox(height: 10),
+                                ],
                               ],
                             ),
-                            if (i < activities.length - 1)
-                              const SizedBox(height: 10),
-                          ],
-                        ],
-                      ),
                     ),
                   ],
                 ),
               ),
+            ),
             ),
             bottomNavigationBar: const AdminBottomNav(currentIndex: 0),
           );
@@ -513,10 +502,17 @@ class _KpiCard extends StatelessWidget {
                     color: iconColor,
                   ),
                 ),
-                AdminPillBadge(
-                  label: badgeLabel,
-                  backgroundColor: badgeBg,
-                  foregroundColor: badgeFg,
+                const SizedBox(width: 6),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: AdminPillBadge(
+                      label: badgeLabel,
+                      backgroundColor: badgeBg,
+                      foregroundColor: badgeFg,
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -559,7 +555,15 @@ class _SectionHeader extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(title, style: AppTypography.title.copyWith(fontSize: 16.5)),
+        Expanded(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTypography.title.copyWith(fontSize: 16.5),
+          ),
+        ),
+        const SizedBox(width: 8),
         HakandoTapScale(
           pressedScale: 0.95,
           onTap: onActionTap,
@@ -571,6 +575,88 @@ class _SectionHeader extends StatelessWidget {
                 color: AppColors.primaryCta,
                 fontWeight: FontWeight.w700,
               ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _QuickStockDialog extends StatefulWidget {
+  const _QuickStockDialog({required this.product});
+
+  final AdminProduct product;
+
+  @override
+  State<_QuickStockDialog> createState() => _QuickStockDialogState();
+}
+
+class _QuickStockDialogState extends State<_QuickStockDialog> {
+  late final TextEditingController _controller =
+      TextEditingController(text: '${widget.product.stock}');
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: AppColors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
+      ),
+      title: Text('Atur Stok', style: AppTypography.title),
+      content: SingleChildScrollView(
+        child: SizedBox(
+          width: 280,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(widget.product.name, style: AppTypography.bodySemiBold),
+              const SizedBox(height: 4),
+              Text(
+                'SKU: ${widget.product.sku}',
+                style: AppTypography.captionSmall.copyWith(
+                  color: AppColors.mutedText,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              TextField(
+                controller: _controller,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: 'Jumlah Stok Baru',
+                  filled: true,
+                  fillColor: AppColors.canvas,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(
+            'Batal',
+            style: AppTypography.label.copyWith(color: AppColors.mutedText),
+          ),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(_controller.text),
+          child: Text(
+            'Simpan',
+            style: AppTypography.label.copyWith(
+              color: AppColors.primaryCta,
+              fontWeight: FontWeight.w700,
             ),
           ),
         ),
