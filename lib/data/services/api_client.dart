@@ -124,10 +124,58 @@ class ApiClient {
     List<int>? fileBytes,
     String? filename,
     bool requiresAuth = false,
+  }) {
+    return _sendMultipart(
+      'POST',
+      path,
+      fields: fields,
+      queryParameters: queryParameters,
+      fileField: fileField,
+      filePath: filePath,
+      fileBytes: fileBytes,
+      filename: filename,
+      requiresAuth: requiresAuth,
+    );
+  }
+
+  /// Mengirim request PUT multipart/form-data (opsional menyertakan berkas dari bytes atau path).
+  Future<JsonMap> putMultipart(
+    String path, {
+    Map<String, String> fields = const {},
+    QueryMap? queryParameters,
+    String? fileField,
+    String? filePath,
+    List<int>? fileBytes,
+    String? filename,
+    bool requiresAuth = false,
+  }) {
+    return _sendMultipart(
+      'PUT',
+      path,
+      fields: fields,
+      queryParameters: queryParameters,
+      fileField: fileField,
+      filePath: filePath,
+      fileBytes: fileBytes,
+      filename: filename,
+      requiresAuth: requiresAuth,
+    );
+  }
+
+  Future<JsonMap> _sendMultipart(
+    String method,
+    String path, {
+    Map<String, String> fields = const {},
+    QueryMap? queryParameters,
+    String? fileField,
+    String? filePath,
+    List<int>? fileBytes,
+    String? filename,
+    bool requiresAuth = false,
   }) async {
     return _send(() async {
       final request = http.MultipartRequest(
-        'POST',
+        method,
         _buildUri(path, queryParameters: queryParameters),
       );
       final headers = await _buildHeaders(

@@ -2,8 +2,17 @@ import 'package:flutter/foundation.dart';
 
 import '../../domain/models/catalog_models.dart';
 import '../../domain/models/transaction_models.dart';
+import '../models/api_parsing.dart';
+import '../models/cart_dto.dart';
+import '../models/category_dto.dart';
+import '../models/product_dto.dart';
+import '../services/api_client.dart';
+import '../services/api_config.dart';
+import '../services/cached_catalog_service.dart';
+import '../services/cart_sync_service.dart';
+import '../services/token_storage_service.dart';
 
-/// Sumber data katalog lokal & state sesi frontend untuk Beranda, Mall,
+/// Sumber data katalog lokal & sinkronisasi Mola Store API untuk Beranda, Mall,
 /// Detail Kategori, Pencarian, Detail Barang, Keranjang, dan Checkout.
 class CatalogRepository {
   CatalogRepository({
@@ -11,6 +20,10 @@ class CatalogRepository {
     List<CartItem>? initialCartItems,
     Set<String> initialFavoriteIds = const {},
     List<String>? initialRecentSearches,
+    CachedCatalogService? cachedCatalogService,
+    CartSyncService? cartSyncService,
+    TokenStorageService? tokenStorage,
+    bool? enableRemoteApi,
   })  : _cartItems = List<CartItem>.from(
           initialCartItems ?? _seedInitialCartItems(initialCartCount),
         ),
@@ -18,6 +31,10 @@ class CatalogRepository {
         _recentSearches = List<String>.from(
           initialRecentSearches ?? _defaultRecentSearches,
         ),
+        _providedCachedCatalogService = cachedCatalogService,
+        _providedCartSyncService = cartSyncService,
+        _providedTokenStorage = tokenStorage,
+        _isRemoteEnabled = enableRemoteApi ?? ApiConfig.isConfigured,
         cartCountListenable = ValueNotifier<int>(initialCartCount) {
     final total = _computeCartCount(_cartItems);
     cartItemsListenable =
@@ -117,18 +134,62 @@ class CatalogRepository {
     ),
   ];
 
+  final CachedCatalogService? _providedCachedCatalogService;
+  final CartSyncService? _providedCartSyncService;
+  final TokenStorageService? _providedTokenStorage;
+  final bool _isRemoteEnabled;
+
+  late final CachedCatalogService _cachedCatalogService =
+      _providedCachedCatalogService ?? CachedCatalogService();
+  late final CartSyncService _cartSyncService =
+      _providedCartSyncService ?? CartSyncService();
+  late final TokenStorageService _tokenStorage =
+      _providedTokenStorage ?? TokenStorageService();
+
   final List<CartItem> _cartItems;
   late final ValueNotifier<List<CartItem>> cartItemsListenable;
   final ValueNotifier<int> cartCountListenable;
+  final ValueNotifier<int> catalogVersionListenable = ValueNotifier<int>(0);
   final Set<String> _favoriteIds;
   final List<String> _recentSearches;
   PromoVoucher? _appliedVoucher = availableVouchers.first;
+
+  List<CategoryItem> _remoteCategories = const [];
+  List<ProductItem> _remoteProducts = const [];
+  PaginationDto? _remotePagination;
+  bool _isHydratingCatalog = false;
+  bool _isLoadingMoreProducts = false;
+  String? _catalogError;
+  String? _cartError;
+  final Map<String, int> _remoteCartItemIds = <String, int>{};
+  final Set<String> _unavailableCartItemKeys = <String>{};
+  final Map<String, String> _preferredVariants = <String, String>{};
 
   int get cartCount => cartCountListenable.value;
 
   List<CartItem> get cartItems => List.unmodifiable(_cartItems);
 
   PromoVoucher? get appliedVoucher => _appliedVoucher;
+
+  bool get isHydratingCatalog => _isHydratingCatalog;
+
+  bool get isLoadingMoreProducts => _isLoadingMoreProducts;
+
+  bool get hasMoreRemoteProducts =>
+      _isRemoteEnabled && (_remotePagination?.hasNextPage ?? false);
+
+  String? get catalogError => _catalogError;
+
+  String? get cartError => _cartError;
+
+  Set<String> get unavailableCartItemKeys =>
+      Set.unmodifiable(_unavailableCartItemKeys);
+
+  List<CartItem> get unavailableCartItems => _cartItems
+      .where((item) => _unavailableCartItemKeys.contains(item.key))
+      .toList(growable: false);
+
+  bool get hasUnavailableCartItems => unavailableCartItems.isNotEmpty;
 
   List<ShippingAddress> getAddresses() => _addresses;
 
@@ -145,6 +206,113 @@ class CatalogRepository {
       _favoriteIds.remove(productId);
     } else {
       _favoriteIds.add(productId);
+    }
+  }
+
+  /// Menghidrasi kategori & produk halaman pertama dari Mola Store API.
+  Future<void> hydrateFromApi({bool forceRefresh = false}) async {
+    if (!_isRemoteEnabled) return;
+
+    _isHydratingCatalog = true;
+    _catalogError = null;
+
+    try {
+      final results = await Future.wait<Object>([
+        _cachedCatalogService.getCategories(forceRefresh: forceRefresh),
+        _cachedCatalogService.getProducts(
+          page: 1,
+          forceRefresh: forceRefresh,
+        ),
+      ]);
+
+      final categoriesResult = results[0] as PaginatedCategoriesDto;
+      final productsResult = results[1] as PaginatedProductsDto;
+
+      _remoteCategories = categoriesResult.items
+          .map(_mapCategoryDto)
+          .toList(growable: false);
+      _remoteProducts = productsResult.items
+          .map(_mapProductDto)
+          .toList(growable: false);
+      _remotePagination = productsResult.pagination;
+      catalogVersionListenable.value++;
+    } on ApiException catch (e) {
+      _catalogError = e.message;
+    } catch (e) {
+      _catalogError = e.toString();
+    } finally {
+      _isHydratingCatalog = false;
+    }
+  }
+
+  /// Memuat halaman produk berikutnya dari API apabila tersedia.
+  Future<void> loadMoreProducts() async {
+    if (!_isRemoteEnabled ||
+        _isLoadingMoreProducts ||
+        !hasMoreRemoteProducts) {
+      return;
+    }
+
+    final nextPage = (_remotePagination?.currentPage ?? 1) + 1;
+    _isLoadingMoreProducts = true;
+    _catalogError = null;
+
+    try {
+      final result = await _cachedCatalogService.getProducts(page: nextPage);
+      final existingIds = _remoteProducts.map((p) => p.id).toSet();
+      final appended = result.items
+          .map(_mapProductDto)
+          .where((item) => existingIds.add(item.id))
+          .toList(growable: false);
+
+      _remoteProducts = [..._remoteProducts, ...appended];
+      _remotePagination = result.pagination;
+      catalogVersionListenable.value++;
+    } on ApiException catch (e) {
+      _catalogError = e.message;
+    } catch (e) {
+      _catalogError = e.toString();
+    } finally {
+      _isLoadingMoreProducts = false;
+    }
+  }
+
+  /// Mencari produk ke endpoint `/products/search` saat remote API aktif.
+  Future<List<ProductItem>> searchProductsRemote(String keyword) async {
+    final trimmed = keyword.trim();
+    if (!_isRemoteEnabled) {
+      return filterProducts(query: keyword);
+    }
+    if (trimmed.isEmpty) {
+      return filterProducts(query: '');
+    }
+
+    _catalogError = null;
+    try {
+      final result = await _cachedCatalogService.searchProducts(
+        keyword: trimmed,
+      );
+      return result.items.map(_mapProductDto).toList(growable: false);
+    } on ApiException catch (e) {
+      _catalogError = e.message;
+      return filterProducts(query: trimmed);
+    } catch (e) {
+      _catalogError = e.toString();
+      return filterProducts(query: trimmed);
+    }
+  }
+
+  /// Menyinkronkan keranjang belanja pengguna terautentikasi dari server.
+  Future<void> syncCartFromApi() async {
+    if (!_isRemoteEnabled) return;
+    if (!await _hasAuthToken()) return;
+
+    final syncedCart = await _cartSyncService.syncCart();
+    if (syncedCart != null) {
+      _cartError = null;
+      _applySyncedCart(syncedCart);
+    } else {
+      _cartError = _cartSyncService.lastError;
     }
   }
 
@@ -175,6 +343,33 @@ class CatalogRepository {
     _syncCartListeners();
   }
 
+  /// Menambahkan produk ke keranjang secara async (via API jika aktif & login).
+  Future<void> addToCartAsync({
+    required ProductItem product,
+    required String variant,
+    int quantity = 1,
+  }) async {
+    final remoteProductId = int.tryParse(product.id);
+    if (_isRemoteEnabled &&
+        remoteProductId != null &&
+        await _hasAuthToken()) {
+      _preferredVariants[product.id] = variant;
+      final syncedCart = await _cartSyncService.addItem(
+        productId: remoteProductId,
+        quantity: quantity.clamp(1, 99),
+      );
+      if (syncedCart != null) {
+        _cartError = null;
+        _applySyncedCart(syncedCart);
+      } else {
+        _cartError = _cartSyncService.lastError;
+      }
+      return;
+    }
+
+    addToCart(product: product, variant: variant, quantity: quantity);
+  }
+
   void toggleCartItemSelected(String itemKey) {
     final index = _cartItems.indexWhere((item) => item.key == itemKey);
     if (index < 0) return;
@@ -196,6 +391,8 @@ class CatalogRepository {
     if (index < 0) return;
     if (newQuantity <= 0) {
       _cartItems.removeAt(index);
+      _remoteCartItemIds.remove(itemKey);
+      _unavailableCartItemKeys.remove(itemKey);
     } else {
       _cartItems[index] = _cartItems[index].copyWith(
         quantity: newQuantity.clamp(1, 99),
@@ -204,14 +401,135 @@ class CatalogRepository {
     _syncCartListeners();
   }
 
+  /// Memperbarui jumlah item keranjang secara async (via API jika aktif & login).
+  Future<void> updateCartItemQuantityAsync(
+    String itemKey,
+    int newQuantity,
+  ) async {
+    final remoteItemId = _remoteCartItemIds[itemKey];
+    if (_isRemoteEnabled &&
+        remoteItemId != null &&
+        await _hasAuthToken()) {
+      final syncedCart = newQuantity <= 0
+          ? await _cartSyncService.removeItem(remoteItemId)
+          : await _cartSyncService.updateItemQuantity(
+              itemId: remoteItemId,
+              quantity: newQuantity.clamp(1, 99),
+            );
+      if (syncedCart != null) {
+        _cartError = null;
+        _applySyncedCart(syncedCart);
+      } else {
+        _cartError = _cartSyncService.lastError;
+      }
+      return;
+    }
+
+    updateCartItemQuantity(itemKey, newQuantity);
+  }
+
   void removeCartItem(String itemKey) {
     _cartItems.removeWhere((item) => item.key == itemKey);
+    _remoteCartItemIds.remove(itemKey);
+    _unavailableCartItemKeys.remove(itemKey);
     _syncCartListeners();
   }
 
+  /// Menghapus satu item keranjang secara async (via API jika aktif & login).
+  Future<void> removeCartItemAsync(String itemKey) async {
+    final remoteItemId = _remoteCartItemIds[itemKey];
+    if (_isRemoteEnabled &&
+        remoteItemId != null &&
+        await _hasAuthToken()) {
+      final syncedCart = await _cartSyncService.removeItem(remoteItemId);
+      if (syncedCart != null) {
+        _cartError = null;
+        _applySyncedCart(syncedCart);
+      } else {
+        _cartError = _cartSyncService.lastError;
+      }
+      return;
+    }
+
+    removeCartItem(itemKey);
+  }
+
   void removeSelectedCartItems() {
+    final removedKeys = _cartItems
+        .where((item) => item.isSelected)
+        .map((item) => item.key)
+        .toSet();
     _cartItems.removeWhere((item) => item.isSelected);
+    _remoteCartItemIds.removeWhere((key, _) => removedKeys.contains(key));
+    _unavailableCartItemKeys.removeAll(removedKeys);
     _syncCartListeners();
+  }
+
+  /// Menghapus seluruh item tercentang secara async (via API jika aktif & login).
+  Future<void> removeSelectedCartItemsAsync() async {
+    if (_isRemoteEnabled && await _hasAuthToken()) {
+      final selectedItems = _cartItems
+          .where((item) => item.isSelected)
+          .toList(growable: false);
+      if (selectedItems.isEmpty) return;
+
+      CartDto? latestCart;
+      bool hadRemoteFailure = false;
+      final localKeysToRemove = <String>{};
+
+      for (final item in selectedItems) {
+        final remoteItemId = _remoteCartItemIds[item.key];
+        if (remoteItemId == null) {
+          localKeysToRemove.add(item.key);
+          continue;
+        }
+        final syncedCart = await _cartSyncService.removeItem(remoteItemId);
+        if (syncedCart != null) {
+          latestCart = syncedCart;
+        } else {
+          hadRemoteFailure = true;
+          _cartError = _cartSyncService.lastError;
+        }
+      }
+
+      if (latestCart != null) {
+        if (!hadRemoteFailure) {
+          _cartError = null;
+        }
+        _applySyncedCart(latestCart);
+      }
+      if (localKeysToRemove.isNotEmpty) {
+        _cartItems.removeWhere((item) => localKeysToRemove.contains(item.key));
+        _unavailableCartItemKeys.removeAll(localKeysToRemove);
+        _syncCartListeners();
+      }
+      return;
+    }
+
+    removeSelectedCartItems();
+  }
+
+  void clearCart() {
+    _cartItems.clear();
+    _remoteCartItemIds.clear();
+    _unavailableCartItemKeys.clear();
+    _syncCartListeners();
+  }
+
+  /// Mengosongkan keranjang secara async (via API jika aktif & login).
+  Future<void> clearCartAsync() async {
+    if (_isRemoteEnabled && await _hasAuthToken()) {
+      final syncedCart = await _cartSyncService.clearCart();
+      if (syncedCart != null) {
+        _cartError = null;
+        _applySyncedCart(syncedCart);
+      } else {
+        _cartError = _cartSyncService.lastError;
+      }
+      return;
+    }
+
+    clearCart();
   }
 
   void selectVoucher(PromoVoucher? voucher) {
@@ -222,6 +540,178 @@ class CatalogRepository {
   void _syncCartListeners() {
     cartItemsListenable.value = List.unmodifiable(_cartItems);
     cartCountListenable.value = _computeCartCount(_cartItems);
+  }
+
+  Future<bool> _hasAuthToken() async {
+    try {
+      final token = await _tokenStorage.getToken();
+      return token != null && token.trim().isNotEmpty;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void _applySyncedCart(CartDto cartDto) {
+    final prevSelectedByProductId = <String, bool>{
+      for (final item in _cartItems) item.product.id: item.isSelected,
+    };
+    final prevVariantByProductId = <String, String>{
+      for (final item in _cartItems) item.product.id: item.variant,
+    };
+
+    _cartItems.clear();
+    _remoteCartItemIds.clear();
+    _unavailableCartItemKeys.clear();
+
+    for (final itemDto in cartDto.items) {
+      final productIdStr = itemDto.product.id.toString();
+      final matchedRemote = _remoteProducts
+          .where((p) => p.id == productIdStr)
+          .firstOrNull;
+      final variant = _preferredVariants[productIdStr] ??
+          prevVariantByProductId[productIdStr] ??
+          (matchedRemote != null && matchedRemote.variants.isNotEmpty
+              ? matchedRemote.variants.first
+              : 'Standar');
+      final isUnavailable = !itemDto.product.isActive || itemDto.quantity <= 0;
+      final product = _mapCartProduct(itemDto, matchedRemote, variant);
+      final isSelected = isUnavailable
+          ? false
+          : (prevSelectedByProductId[productIdStr] ?? true);
+
+      final cartItem = CartItem(
+        product: product,
+        variant: variant,
+        quantity: itemDto.quantity,
+        isSelected: isSelected,
+      );
+
+      _cartItems.add(cartItem);
+      _remoteCartItemIds[cartItem.key] = itemDto.id;
+      if (isUnavailable) {
+        _unavailableCartItemKeys.add(cartItem.key);
+      }
+    }
+
+    _syncCartListeners();
+  }
+
+  ProductItem _mapCartProduct(
+    CartItemDto itemDto,
+    ProductItem? matchedRemote,
+    String fallbackVariant,
+  ) {
+    final resolvedName = itemDto.product.name.trim().isNotEmpty
+        ? itemDto.product.name.trim()
+        : (matchedRemote?.name ?? 'Produk Hakando');
+    final resolvedPrice =
+        itemDto.priceInt > 0 ? itemDto.priceInt : (matchedRemote?.price ?? 0);
+    final resolvedImage = itemDto.product.imageUrl ?? matchedRemote?.imageUrl;
+    final resolvedStock = itemDto.product.isActive
+        ? (matchedRemote?.stock ?? (itemDto.quantity > 0 ? itemDto.quantity : 1))
+        : 0;
+
+    return ProductItem(
+      id: itemDto.product.id.toString(),
+      name: resolvedName,
+      categoryId: matchedRemote?.categoryId ?? '0',
+      categoryLabel: matchedRemote?.categoryLabel ??
+          (itemDto.product.sku.isNotEmpty ? itemDto.product.sku : 'Produk'),
+      subCategory: matchedRemote?.subCategory ?? 'Umum',
+      price: resolvedPrice,
+      rating: matchedRemote?.rating ?? 4.8,
+      reviewCount: matchedRemote?.reviewCount ?? 0,
+      soldCount: matchedRemote?.soldCount ?? 0,
+      stock: resolvedStock,
+      description: matchedRemote?.description ?? resolvedName,
+      variants: matchedRemote?.variants ?? [fallbackVariant],
+      gallerySlideCount: matchedRemote?.gallerySlideCount ?? 1,
+      isBestSeller: itemDto.product.isActive && resolvedStock > 0,
+      reviews: matchedRemote?.reviews ?? const [],
+      imageUrl: resolvedImage,
+    );
+  }
+
+  CategoryItem _mapCategoryDto(CategoryDto dto) {
+    final cleanName = dto.name.trim().isNotEmpty ? dto.name.trim() : 'Kategori';
+    final cleanDesc = dto.description?.trim();
+    return CategoryItem(
+      id: dto.id.toString(),
+      name: cleanName,
+      headline: 'Kebutuhan $cleanName',
+      subtitle: (cleanDesc != null && cleanDesc.isNotEmpty)
+          ? cleanDesc
+          : 'Produk pilihan untuk hewan kesayangan',
+      iconAsset: _resolveCategoryIconAsset(dto.slug, cleanName),
+      productCount: dto.productsCount ?? 0,
+      subCategories: const ['Semua'],
+      imageUrl: dto.imageUrl,
+    );
+  }
+
+  ProductItem _mapProductDto(ProductDto dto) {
+    final categoryName = dto.category?.name.trim();
+    final categoryLabel =
+        (categoryName != null && categoryName.isNotEmpty) ? categoryName : 'Umum';
+    final cleanDesc = dto.description?.trim();
+
+    return ProductItem(
+      id: dto.id.toString(),
+      name: dto.name.trim().isNotEmpty ? dto.name.trim() : dto.sku,
+      categoryId: dto.category?.id.toString() ?? '0',
+      categoryLabel: categoryLabel,
+      subCategory: categoryLabel,
+      price: dto.priceInt,
+      rating: 4.8,
+      reviewCount: 0,
+      soldCount: 0,
+      stock: dto.stock,
+      description:
+          (cleanDesc != null && cleanDesc.isNotEmpty) ? cleanDesc : dto.name,
+      variants: const ['Standar'],
+      gallerySlideCount: 1,
+      isBestSeller: dto.isActive && dto.stock > 0,
+      imageUrl: dto.imageUrl,
+    );
+  }
+
+  static String _resolveCategoryIconAsset(String slug, String name) {
+    final text = '$slug $name'.toLowerCase();
+    if (text.contains('pasir') || text.contains('litter')) {
+      return 'assets/icons/ic_cat_pasir.svg';
+    }
+    if (text.contains('vitamin') ||
+        text.contains('suplemen') ||
+        text.contains('supplement')) {
+      return 'assets/icons/ic_cat_vitamin.svg';
+    }
+    if (text.contains('mainan') || text.contains('toy')) {
+      return 'assets/icons/ic_cat_mainan.svg';
+    }
+    if (text.contains('perawatan') ||
+        text.contains('grooming') ||
+        text.contains('shampo') ||
+        text.contains('mandi')) {
+      return 'assets/icons/ic_cat_perawatan.svg';
+    }
+    if (text.contains('aksesoris') ||
+        text.contains('aksesori') ||
+        text.contains('accessor') ||
+        text.contains('kalung') ||
+        text.contains('harness')) {
+      return 'assets/icons/ic_cat_aksesoris.svg';
+    }
+    if (text.contains('makanan') ||
+        text.contains('food') ||
+        text.contains('pakan') ||
+        text.contains('snack') ||
+        text.contains('treat')) {
+      return 'assets/icons/ic_cat_makanan.svg';
+    }
+    if (text.contains('anjing') || text.contains('dog')) {
+      return 'assets/icons/ic_cat_anjing.svg';
+    }
+    return 'assets/icons/ic_cat_kucing.svg';
   }
 
   static int _computeCartCount(List<CartItem> items) {
@@ -263,19 +753,32 @@ class CatalogRepository {
 
   List<PromoBannerItem> getPromoBanners() => _promoBanners;
 
-  List<CategoryItem> getCategories() => _categories;
+  List<CategoryItem> getCategories() {
+    if (_remoteCategories.isNotEmpty) {
+      return List.unmodifiable(_remoteCategories);
+    }
+    return _categories;
+  }
 
   CategoryItem getCategoryById(String id) {
-    return _categories.firstWhere(
+    final source = getCategories();
+    return source.firstWhere(
       (cat) => cat.id == id,
-      orElse: () => _categories.first,
+      orElse: () => source.first,
     );
   }
 
-  List<ProductItem> getAllProducts() => _products;
+  List<ProductItem> getAllProducts() {
+    if (_remoteProducts.isNotEmpty) {
+      return List.unmodifiable(_remoteProducts);
+    }
+    return _products;
+  }
 
   List<ProductItem> getBestSellerProducts() {
-    return _products.where((p) => p.isBestSeller).toList(growable: false);
+    return getAllProducts()
+        .where((p) => p.isBestSeller)
+        .toList(growable: false);
   }
 
   List<ProductItem> filterProducts({
@@ -286,14 +789,16 @@ class CatalogRepository {
     CatalogSortOption sortBy = CatalogSortOption.terpopuler,
   }) {
     final normalizedQuery = query.trim().toLowerCase();
+    final source = getAllProducts();
+    final usingRemote = _remoteProducts.isNotEmpty;
 
-    final filtered = _products.where((product) {
+    final filtered = source.where((product) {
       if (categoryId != null && categoryId != 'all') {
-        if (categoryId == 'kucing') {
+        if (!usingRemote && categoryId == 'kucing') {
           final isCat = product.categoryId == 'kucing' ||
               product.categoryLabel.toLowerCase().contains('kucing');
           if (!isCat) return false;
-        } else if (categoryId == 'anjing') {
+        } else if (!usingRemote && categoryId == 'anjing') {
           final isDog = product.categoryId == 'anjing' ||
               product.categoryLabel.toLowerCase().contains('anjing');
           if (!isDog) return false;

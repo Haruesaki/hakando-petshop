@@ -136,6 +136,239 @@ class CatalogApiService {
     );
   }
 
+  /// Membuat kategori baru (membutuhkan autentikasi admin).
+  Future<CategoryDto> createCategory({
+    required String name,
+    String? slug,
+    String? description,
+    String? imagePath,
+    List<int>? imageBytes,
+    String? imageFilename,
+    bool? isActive,
+  }) async {
+    final response = await _sendWriteRequest(
+      method: 'POST',
+      path: '/categories',
+      payload: _buildCategoryPayload(
+        name: name,
+        slug: slug,
+        description: description,
+        isActive: isActive,
+      ),
+      imagePath: imagePath,
+      imageBytes: imageBytes,
+      imageFilename: imageFilename,
+    );
+    return CategoryDto.fromJson(response);
+  }
+
+  /// Memperbarui kategori berdasarkan [categoryId] (membutuhkan autentikasi admin).
+  Future<CategoryDto> updateCategory(
+    int categoryId, {
+    String? name,
+    String? slug,
+    String? description,
+    String? imagePath,
+    List<int>? imageBytes,
+    String? imageFilename,
+    bool? isActive,
+  }) async {
+    final response = await _sendWriteRequest(
+      method: 'PUT',
+      path: '/categories/$categoryId',
+      payload: _buildCategoryPayload(
+        name: name,
+        slug: slug,
+        description: description,
+        isActive: isActive,
+      ),
+      imagePath: imagePath,
+      imageBytes: imageBytes,
+      imageFilename: imageFilename,
+    );
+    return CategoryDto.fromJson(response);
+  }
+
+  /// Menghapus kategori berdasarkan [categoryId] (membutuhkan autentikasi admin).
+  Future<void> deleteCategory(int categoryId) async {
+    await _apiClient.delete(
+      '/categories/$categoryId',
+      requiresAuth: true,
+    );
+  }
+
+  /// Membuat produk baru (membutuhkan autentikasi admin).
+  Future<ProductDto> createProduct({
+    int? categoryId,
+    required String name,
+    String? slug,
+    required String sku,
+    String? description,
+    required num price,
+    required int stock,
+    num? weight,
+    String? imagePath,
+    List<int>? imageBytes,
+    String? imageFilename,
+    bool? isActive,
+  }) async {
+    final response = await _sendWriteRequest(
+      method: 'POST',
+      path: '/products',
+      payload: _buildProductPayload(
+        categoryId: categoryId,
+        name: name,
+        slug: slug,
+        sku: sku,
+        description: description,
+        price: price,
+        stock: stock,
+        weight: weight,
+        isActive: isActive,
+      ),
+      imagePath: imagePath,
+      imageBytes: imageBytes,
+      imageFilename: imageFilename,
+    );
+    return ProductDto.fromJson(response);
+  }
+
+  /// Memperbarui produk berdasarkan [productId] (membutuhkan autentikasi admin).
+  Future<ProductDto> updateProduct(
+    int productId, {
+    int? categoryId,
+    String? name,
+    String? slug,
+    String? sku,
+    String? description,
+    num? price,
+    int? stock,
+    num? weight,
+    String? imagePath,
+    List<int>? imageBytes,
+    String? imageFilename,
+    bool? isActive,
+  }) async {
+    final response = await _sendWriteRequest(
+      method: 'PUT',
+      path: '/products/$productId',
+      payload: _buildProductPayload(
+        categoryId: categoryId,
+        name: name,
+        slug: slug,
+        sku: sku,
+        description: description,
+        price: price,
+        stock: stock,
+        weight: weight,
+        isActive: isActive,
+      ),
+      imagePath: imagePath,
+      imageBytes: imageBytes,
+      imageFilename: imageFilename,
+    );
+    return ProductDto.fromJson(response);
+  }
+
+  /// Menghapus produk berdasarkan [productId] (membutuhkan autentikasi admin).
+  Future<void> deleteProduct(int productId) async {
+    await _apiClient.delete(
+      '/products/$productId',
+      requiresAuth: true,
+    );
+  }
+
+  JsonMap _buildCategoryPayload({
+    String? name,
+    String? slug,
+    String? description,
+    bool? isActive,
+  }) {
+    final trimmedSlug = slug?.trim();
+    return <String, dynamic>{
+      'name': ?name,
+      if (trimmedSlug != null && trimmedSlug.isNotEmpty) 'slug': trimmedSlug,
+      'description': ?description,
+      'is_active': ?isActive,
+    };
+  }
+
+  JsonMap _buildProductPayload({
+    int? categoryId,
+    String? name,
+    String? slug,
+    String? sku,
+    String? description,
+    num? price,
+    int? stock,
+    num? weight,
+    bool? isActive,
+  }) {
+    final trimmedSlug = slug?.trim();
+    return <String, dynamic>{
+      'category_id': ?categoryId,
+      'name': ?name,
+      if (trimmedSlug != null && trimmedSlug.isNotEmpty) 'slug': trimmedSlug,
+      'sku': ?sku,
+      'description': ?description,
+      'price': ?price,
+      'stock': ?stock,
+      'weight': ?weight,
+      'is_active': ?isActive,
+    };
+  }
+
+  Map<String, String> _toMultipartFields(JsonMap payload) {
+    return <String, String>{
+      for (final entry in payload.entries)
+        if (entry.value != null)
+          entry.key: entry.value is bool
+              ? ((entry.value as bool) ? '1' : '0')
+              : entry.value.toString(),
+    };
+  }
+
+  Future<JsonMap> _sendWriteRequest({
+    required String method,
+    required String path,
+    required JsonMap payload,
+    String? imagePath,
+    List<int>? imageBytes,
+    String? imageFilename,
+  }) {
+    final trimmedPath = imagePath?.trim();
+    final hasImagePath = trimmedPath != null && trimmedPath.isNotEmpty;
+    final hasImage = imageBytes != null || hasImagePath;
+    final trimmedFilename = imageFilename?.trim();
+    final resolvedFilename =
+        trimmedFilename != null && trimmedFilename.isNotEmpty
+            ? trimmedFilename
+            : null;
+
+    if (hasImage) {
+      final fields = _toMultipartFields(payload);
+      final sendMultipart = method == 'POST'
+          ? _apiClient.postMultipart
+          : _apiClient.putMultipart;
+      return sendMultipart(
+        path,
+        fields: fields,
+        fileField: 'image',
+        filePath: hasImagePath ? trimmedPath : null,
+        fileBytes: imageBytes,
+        filename: resolvedFilename,
+        requiresAuth: true,
+      );
+    }
+
+    final sendJson = method == 'POST' ? _apiClient.post : _apiClient.put;
+    return sendJson(
+      path,
+      body: payload,
+      requiresAuth: true,
+    );
+  }
+
   QueryMap _buildProductQueryParameters({
     required String searchKey,
     String? searchValue,

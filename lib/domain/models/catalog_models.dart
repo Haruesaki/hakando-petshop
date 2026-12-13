@@ -35,6 +35,7 @@ class CategoryItem {
     required this.iconAsset,
     required this.productCount,
     this.subCategories = const ['Semua'],
+    this.imageUrl,
   });
 
   final String id;
@@ -44,6 +45,7 @@ class CategoryItem {
   final String iconAsset;
   final int productCount;
   final List<String> subCategories;
+  final String? imageUrl;
 }
 
 /// Data ulasan pembeli untuk sebuah produk.
@@ -77,6 +79,7 @@ class ProductItem {
     this.gallerySlideCount = 4,
     this.isBestSeller = false,
     this.reviews = const [],
+    this.imageUrl,
   });
 
   final String id;
@@ -94,6 +97,7 @@ class ProductItem {
   final int gallerySlideCount;
   final bool isBestSeller;
   final List<ProductReview> reviews;
+  final String? imageUrl;
 
   String get formattedPrice => formatRupiah(price);
 }
