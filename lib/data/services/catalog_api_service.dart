@@ -33,6 +33,71 @@ class CatalogApiService {
     );
   }
 
+  /// Mengambil seluruh kategori lintas halaman dengan batas aman [maxPages].
+  Future<List<CategoryDto>> getAllCategories({
+    String? slugPrefix,
+    int maxPages = 10,
+  }) {
+    return collectAllCategories(
+      (page) => getCategories(page: page),
+      slugPrefix: slugPrefix,
+      maxPages: maxPages,
+    );
+  }
+
+  /// Helper bersama untuk mengumpulkan seluruh kategori dari sumber terpaginasi.
+  static Future<List<CategoryDto>> collectAllCategories(
+    Future<PaginatedCategoriesDto> Function(int page) fetchPage, {
+    String? slugPrefix,
+    int maxPages = 10,
+  }) async {
+    final collected = <CategoryDto>[];
+    final seenIds = <int>{};
+    final limit = maxPages < 1 ? 1 : maxPages;
+    var page = 1;
+
+    while (page <= limit) {
+      final result = await fetchPage(page);
+      for (final item in result.items) {
+        if (seenIds.add(item.id)) {
+          collected.add(item);
+        }
+      }
+      if (!result.pagination.hasNextPage) {
+        break;
+      }
+      page++;
+    }
+
+    final normalizedPrefix = slugPrefix?.trim().toLowerCase();
+    if (normalizedPrefix == null || normalizedPrefix.isEmpty) {
+      return List<CategoryDto>.unmodifiable(collected);
+    }
+
+    return collected
+        .where((c) => c.slug.trim().toLowerCase().startsWith(normalizedPrefix))
+        .toList(growable: false);
+  }
+
+  /// Menyaring daftar kategori agar hanya menyisakan kategori milik toko (mis. `HDK` / `hdk-*`).
+  static List<CategoryDto> filterStoreCategories(
+    List<CategoryDto> categories, {
+    String storePrefix = 'hdk',
+  }) {
+    final normalized = storePrefix.trim().toLowerCase();
+    if (normalized.isEmpty) {
+      return List<CategoryDto>.unmodifiable(categories);
+    }
+
+    return categories.where((category) {
+      final slug = category.slug.trim().toLowerCase();
+      final name = category.name.trim().toLowerCase();
+      return slug == normalized ||
+          slug.startsWith('$normalized-') ||
+          name == normalized;
+    }).toList(growable: false);
+  }
+
   /// Mengambil detail kategori berdasarkan [categoryId] beserta jumlah produknya.
   Future<CategoryDto> getCategoryDetail(int categoryId) async {
     final response = await _apiClient.get(

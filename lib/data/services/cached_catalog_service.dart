@@ -39,6 +39,19 @@ class CachedCatalogService {
     );
   }
 
+  /// Mengambil seluruh kategori lintas halaman melalui cache TTL per halaman.
+  Future<List<CategoryDto>> getAllCategories({
+    String? slugPrefix,
+    int maxPages = 10,
+    bool forceRefresh = false,
+  }) {
+    return CatalogApiService.collectAllCategories(
+      (page) => getCategories(page: page, forceRefresh: forceRefresh),
+      slugPrefix: slugPrefix,
+      maxPages: maxPages,
+    );
+  }
+
   /// Mengambil detail kategori berdasarkan [categoryId] dengan cache TTL kecuali [forceRefresh] aktif.
   Future<CategoryDto> getCategoryDetail(
     int categoryId, {
