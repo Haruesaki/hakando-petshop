@@ -55,3 +55,7 @@ env/*.json
 
 # Local system documentation (ignored from Git)
 /DOKUMENTASI_SISTEM.md
+
+# Graphify local knowledge graph artifacts
+graphify-out/
+.graphify*

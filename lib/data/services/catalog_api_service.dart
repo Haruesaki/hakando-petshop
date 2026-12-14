@@ -79,23 +79,37 @@ class CatalogApiService {
         .toList(growable: false);
   }
 
-  /// Menyaring daftar kategori agar hanya menyisakan kategori milik toko (mis. `HDK` / `hdk-*`).
+  /// Menyaring daftar kategori agar hanya menyisakan kategori milik toko yang namanya mengandung kata [storePrefix] (default `'hewan'`, tidak peka huruf besar/kecil).
   static List<CategoryDto> filterStoreCategories(
     List<CategoryDto> categories, {
-    String storePrefix = 'hdk',
+    String storePrefix = 'hewan',
   }) {
+    // Filter lama berbasis prefix slug/nama 'hdk' (disimpan sebagai referensi):
+    // final normalized = storePrefix.trim().toLowerCase();
+    // if (normalized.isEmpty) {
+    //   return List<CategoryDto>.unmodifiable(categories);
+    // }
+    //
+    // return categories.where((category) {
+    //   final slug = category.slug.trim().toLowerCase();
+    //   final name = category.name.trim().toLowerCase();
+    //   return slug == normalized ||
+    //       slug.startsWith('$normalized-') ||
+    //       name == normalized;
+    // }).toList(growable: false);
+
     final normalized = storePrefix.trim().toLowerCase();
     if (normalized.isEmpty) {
       return List<CategoryDto>.unmodifiable(categories);
     }
 
-    return categories.where((category) {
-      final slug = category.slug.trim().toLowerCase();
-      final name = category.name.trim().toLowerCase();
-      return slug == normalized ||
-          slug.startsWith('$normalized-') ||
-          name == normalized;
-    }).toList(growable: false);
+    final wordPattern = RegExp(
+      '(?:^|[^a-z0-9])${RegExp.escape(normalized)}(?:[^a-z0-9]|\$)',
+      caseSensitive: false,
+    );
+    return categories
+        .where((category) => wordPattern.hasMatch(category.name))
+        .toList(growable: false);
   }
 
   /// Mengambil detail kategori berdasarkan [categoryId] beserta jumlah produknya.

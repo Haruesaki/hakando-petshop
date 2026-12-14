@@ -300,7 +300,12 @@ class ProfileViewModel extends ChangeNotifier {
       );
       if (_disposed) return null;
 
+      final resolvedAvatarUrl =
+          (updated.avatarUrl != null && updated.avatarUrl!.trim().isNotEmpty)
+              ? updated.avatarUrl
+              : _profile.avatarUrl;
       _profile = updated.copyWith(
+        avatarUrl: resolvedAvatarUrl,
         pets: updated.pets.isEmpty ? _profile.pets : updated.pets,
         hasUnreadNotification: _profile.hasUnreadNotification,
       );

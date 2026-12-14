@@ -345,9 +345,9 @@ void main() {
               'data': [
                 {
                   'id': 10,
-                  'name': 'HDK',
-                  'slug': 'hdk',
-                  'description': 'Kategori toko HDK',
+                  'name': 'Makanan Hewan',
+                  'slug': 'makanan-hewan',
+                  'description': 'Kategori toko hewan',
                   'image_url': '',
                   'is_active': true,
                   'products_count': 2,
@@ -498,8 +498,8 @@ void main() {
               'data': [
                 {
                   'id': 15,
-                  'name': 'Grooming Spa',
-                  'slug': 'hdk',
+                  'name': 'Grooming Hewan Spa',
+                  'slug': 'grooming-hewan-spa',
                   'description': 'Mandi sehat',
                   'image_url': '',
                   'is_active': true,
@@ -590,12 +590,12 @@ void main() {
     await tester.pumpWidget(wrapScreen(MallView(viewModel: vm)));
     await tester.pumpAndSettle();
 
-    expect(find.widgetWithText(HakandoFilterChip, 'Grooming Spa'), findsOneWidget);
+    expect(find.widgetWithText(HakandoFilterChip, 'Grooming Hewan Spa'), findsOneWidget);
     expect(find.text('Sabun Bulu Halus Halaman 1'), findsOneWidget);
     expect(find.text('Muat Lebih Banyak'), findsOneWidget);
     expect(find.byType(HakandoNetworkImage), findsAtLeastNWidgets(1));
 
-    await tester.tap(find.widgetWithText(HakandoFilterChip, 'Grooming Spa'));
+    await tester.tap(find.widgetWithText(HakandoFilterChip, 'Grooming Hewan Spa'));
     await tester.pumpAndSettle();
     expect(find.text('Sabun Bulu Halus Halaman 1'), findsOneWidget);
 

@@ -712,44 +712,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
                     ),
                     child: Row(
                       children: [
-                        Container(
-                          width: 64,
-                          height: 64,
-                          alignment: Alignment.center,
-                          clipBehavior: Clip.antiAlias,
-                          decoration: BoxDecoration(
-                            color: AppColors.secondaryTint,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: AppColors.warmBorder,
-                              width: 1.5,
-                            ),
-                          ),
-                          child: hasAvatar
-                              ? Image.network(
-                                  profile.avatarUrl!,
-                                  width: 64,
-                                  height: 64,
-                                  fit: BoxFit.cover,
-                                  semanticLabel: 'Foto profil ${profile.name}',
-                                  errorBuilder: (_, _, _) => Text(
-                                    profile.initials,
-                                    style: AppTypography.h2.copyWith(
-                                      color: AppColors.primaryCta,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                )
-                              : ExcludeSemantics(
-                                  child: Text(
-                                    profile.initials,
-                                    style: AppTypography.h2.copyWith(
-                                      color: AppColors.primaryCta,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ),
-                        ),
+                        ProfileAvatarCircle(profile: profile),
                         const SizedBox(width: 14),
                         Expanded(
                           child: Wrap(

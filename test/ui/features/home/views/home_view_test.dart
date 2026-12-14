@@ -174,8 +174,8 @@ void main() {
                 'data': [
                   {
                     'id': 11,
-                    'name': 'Nutrisi Anabul',
-                    'slug': 'hdk',
+                    'name': 'Nutrisi Hewan Anabul',
+                    'slug': 'nutrisi-hewan-anabul',
                     'description': 'Pilihan bergizi',
                     'image_url': 'https://example.invalid/cat-broken.png',
                     'is_active': true,
@@ -253,7 +253,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Server sedang sibuk'), findsNothing);
-      expect(find.text('Nutrisi Anabul'), findsAtLeastNWidgets(1));
+      expect(find.text('Nutrisi Hewan Anabul'), findsAtLeastNWidgets(1));
       expect(find.text('Vitamin Super Panjang Anabul 500ml'), findsOneWidget);
       expect(find.text('Rp 12.500.000'), findsOneWidget);
       expect(find.byType(HakandoNetworkImage), findsAtLeastNWidgets(2));

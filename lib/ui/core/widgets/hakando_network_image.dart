@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
-/// Widget gambar jaringan dengan fallback aset SVG lokal saat URL kosong,
+import 'hakando_network_image_stub.dart'
+    if (dart.library.js_interop) 'hakando_network_image_web.dart';
+
+/// Widget gambar jaringan dengan fallback aset SVG lokal atau widget kustom saat URL kosong,
 /// gagal dimuat, atau sedang dalam proses pemuatan.
 class HakandoNetworkImage extends StatelessWidget {
   const HakandoNetworkImage({
     super.key,
-    required this.fallbackAsset,
+    this.fallbackAsset = 'assets/icons/ic_product_placeholder.svg',
+    this.fallbackWidget,
     this.imageUrl,
     this.width,
     this.height,
@@ -15,10 +19,12 @@ class HakandoNetworkImage extends StatelessWidget {
     this.fallbackPadding = EdgeInsets.zero,
     this.fallbackColorFilter,
     this.borderRadius,
+    this.semanticLabel,
   });
 
   final String? imageUrl;
   final String fallbackAsset;
+  final Widget? fallbackWidget;
   final double? width;
   final double? height;
   final BoxFit fit;
@@ -26,29 +32,26 @@ class HakandoNetworkImage extends StatelessWidget {
   final EdgeInsetsGeometry fallbackPadding;
   final ColorFilter? fallbackColorFilter;
   final BorderRadius? borderRadius;
+  final String? semanticLabel;
 
   @override
   Widget build(BuildContext context) {
-    final fallbackWidget = _buildFallback();
+    final resolvedFallback = fallbackWidget ?? _buildFallback();
     final trimmedUrl = imageUrl?.trim();
 
     Widget content;
     if (trimmedUrl != null && trimmedUrl.isNotEmpty) {
-      content = Image.network(
-        trimmedUrl,
+      content = buildPlatformNetworkImage(
+        imageUrl: trimmedUrl,
+        fallbackWidget: resolvedFallback,
         width: width,
         height: height,
         fit: fit,
-        errorBuilder: (_, _, _) => fallbackWidget,
-        loadingBuilder: (_, child, loadingProgress) {
-          if (loadingProgress == null) {
-            return child;
-          }
-          return fallbackWidget;
-        },
+        borderRadius: borderRadius,
+        semanticLabel: semanticLabel,
       );
     } else {
-      content = fallbackWidget;
+      content = resolvedFallback;
     }
 
     if (borderRadius != null) {

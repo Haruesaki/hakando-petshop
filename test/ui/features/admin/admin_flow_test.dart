@@ -207,7 +207,7 @@ void main() {
 
   AdminRepository buildAdminRepo(
     Future<http.Response> Function(http.Request request) handler, {
-    String storeCategoryPrefix = 'hdk',
+    String storeCategoryPrefix = 'hewan',
   }) {
     final apiClient = buildApiClient(handler);
     return AdminRepository(
@@ -245,8 +245,8 @@ void main() {
                 'data': [
                   {
                     'id': 1,
-                    'name': 'Makanan Kucing',
-                    'slug': 'hdk',
+                    'name': 'Makanan Hewan (Kucing)',
+                    'slug': 'makanan-hewan-kucing',
                     'description': 'Nutrisi harian',
                     'is_active': true,
                   },
@@ -363,8 +363,8 @@ void main() {
                 'data': [
                   {
                     'id': 1,
-                    'name': 'Makanan Kucing',
-                    'slug': 'hdk',
+                    'name': 'Makanan Hewan (Kucing)',
+                    'slug': 'makanan-hewan-kucing',
                     'description': 'Nutrisi harian',
                     'image_url':
                         'https://mola.forloop.my.id/storage/categories/cat.png',
@@ -448,12 +448,12 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Makanan Kucing'), findsOneWidget);
+        expect(find.text('Makanan Hewan (Kucing)'), findsOneWidget);
         expect(find.byType(HakandoNetworkImage), findsOneWidget);
 
         // Uji kegagalan hapus menampilkan pesan error API pada SnackBar.
         rejectDelete = true;
-        await tester.tap(find.bySemanticsLabel('Hapus Makanan Kucing'));
+        await tester.tap(find.bySemanticsLabel('Hapus Makanan Hewan (Kucing)'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Hapus'));
         await tester.pumpAndSettle();
@@ -505,8 +505,8 @@ void main() {
                 'data': [
                   {
                     'id': 3,
-                    'name': 'Aksesoris',
-                    'slug': 'hdk',
+                    'name': 'Aksesoris Hewan',
+                    'slug': 'aksesoris-hewan',
                     'is_active': true,
                   },
                 ],
@@ -1020,6 +1020,103 @@ void main() {
         await tester.tap(find.text('Riwayat Aktivitas Admin'));
         await tester.pumpAndSettle();
         expect(find.text('Update stok • Whiskas Tuna 1.2kg'), findsOneWidget);
+      },
+    );
+
+    test(
+      'AdminProfileViewModel fallback ke GET /profile saat POST avatar tanpa avatar_url dan menjaga avatarUrl saat PUT /profile',
+      () async {
+        var profileFetchCount = 0;
+        var avatarUploaded = false;
+        final profileRepo = ProfileRepository(
+          profileApiService: ProfileApiService(
+            apiClient: buildApiClient((request) async {
+              if (request.method == 'GET' && request.url.path == '/api/profile') {
+                profileFetchCount++;
+                return http.Response(
+                  jsonEncode({
+                    'success': true,
+                    'data': {
+                      'user': {
+                        'name': 'Admin Toko',
+                        'email': 'admin@hakando.id',
+                        'role': 'admin',
+                      },
+                      'profile': {
+                        'full_name': 'Admin Toko',
+                        'avatar_url': avatarUploaded
+                            ? 'https://mola.forloop.my.id/storage/avatars/admin-fallback.jpg'
+                            : null,
+                      },
+                    },
+                  }),
+                  200,
+                );
+              }
+              if (request.method == 'POST' &&
+                  request.url.path == '/api/profile/avatar') {
+                avatarUploaded = true;
+                return http.Response(
+                  jsonEncode({'success': true, 'message': 'Avatar diunggah'}),
+                  200,
+                );
+              }
+              if (request.method == 'PUT' && request.url.path == '/api/profile') {
+                final body = jsonDecode(request.body) as Map<String, dynamic>;
+                return http.Response(
+                  jsonEncode({
+                    'success': true,
+                    'data': {
+                      'user': {
+                        'name': body['name'],
+                        'email': 'admin@hakando.id',
+                        'role': 'admin',
+                      },
+                      'profile': {
+                        'full_name': body['full_name'] ?? body['name'],
+                      },
+                    },
+                  }),
+                  200,
+                );
+              }
+              return http.Response('Not found', 404);
+            }),
+          ),
+          tokenStorage: tokenStorage,
+        );
+
+        final adminRepo = buildAdminRepo(
+          (request) async => http.Response(jsonEncode({'data': []}), 200),
+        );
+        final vm = AdminProfileViewModel(
+          adminRepository: adminRepo,
+          authRepository: _FakeAuthRepository(),
+          profileRepository: profileRepo,
+        );
+        addTearDown(vm.dispose);
+
+        await vm.refreshData();
+        expect(vm.profile.avatarUrl, isNull);
+
+        final uploadErr = await vm.uploadAvatarBytes(
+          const [1, 2, 3, 4],
+          filename: 'avatar.jpg',
+        );
+        expect(uploadErr, isNull);
+        expect(profileFetchCount, greaterThanOrEqualTo(2));
+        expect(
+          vm.profile.avatarUrl,
+          'https://mola.forloop.my.id/storage/avatars/admin-fallback.jpg',
+        );
+
+        final updateErr = await vm.updateAdminProfile(name: 'Admin Baru');
+        expect(updateErr, isNull);
+        expect(vm.profile.name, 'Admin Baru');
+        expect(
+          vm.profile.avatarUrl,
+          'https://mola.forloop.my.id/storage/avatars/admin-fallback.jpg',
+        );
       },
     );
   });

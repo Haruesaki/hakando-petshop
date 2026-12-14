@@ -18,7 +18,7 @@ class AdminRepository extends ChangeNotifier {
     NotificationApiService? notificationApiService,
     HistoryApiService? historyApiService,
     bool? enableRemoteApi,
-    this._storeCategoryPrefix = 'hdk',
+    this._storeCategoryPrefix = 'hewan',
   })  : _providedCatalogApiService = catalogApiService,
         _providedNotificationApiService = notificationApiService,
         _providedHistoryApiService = historyApiService,

@@ -127,9 +127,14 @@ class AdminProfileViewModel extends ChangeNotifier {
         existingPets: _profile.pets,
       );
       if (_disposed) return null;
+      final resolvedAvatarUrl =
+          (updated.avatarUrl != null && updated.avatarUrl!.trim().isNotEmpty)
+              ? updated.avatarUrl
+              : _profile.avatarUrl;
       _profile = updated.copyWith(
         role: 'admin',
         membershipLabel: 'Admin Toko',
+        avatarUrl: resolvedAvatarUrl,
         phone: (updated.phone != null && updated.phone!.trim().isNotEmpty)
             ? updated.phone
             : ((cleanPhone != null && cleanPhone.isNotEmpty)
@@ -171,8 +176,30 @@ class AdminProfileViewModel extends ChangeNotifier {
         filename: filename,
       );
       if (_disposed) return null;
-      if (url != null && url.trim().isNotEmpty) {
-        _profile = _profile.copyWith(avatarUrl: url);
+      final trimmedUrl = url?.trim();
+      if (trimmedUrl != null && trimmedUrl.isNotEmpty) {
+        final effectiveUrl = trimmedUrl == _profile.avatarUrl?.trim()
+            ? _appendCacheBuster(trimmedUrl)
+            : trimmedUrl;
+        _profile = _profile.copyWith(avatarUrl: effectiveUrl);
+      } else {
+        try {
+          final refreshed = await _profileRepository.fetchProfile(
+            existingPets: _profile.pets,
+          );
+          if (!_disposed) {
+            _profile = refreshed.copyWith(
+              role: 'admin',
+              membershipLabel: 'Admin Toko',
+              phone:
+                  (refreshed.phone != null && refreshed.phone!.trim().isNotEmpty)
+                      ? refreshed.phone
+                      : _profile.phone,
+            );
+          }
+        } catch (_) {
+          // Pertahankan state profil saat ini bila fallback fetch gagal.
+        }
       }
       _isVerifiedOnline = true;
       return null;
@@ -235,6 +262,14 @@ class AdminProfileViewModel extends ChangeNotifier {
         notifyListeners();
       }
     }
+  }
+
+  static String _appendCacheBuster(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return url;
+    final nextQuery = Map<String, String>.from(uri.queryParameters)
+      ..['v'] = DateTime.now().millisecondsSinceEpoch.toString();
+    return uri.replace(queryParameters: nextQuery).toString();
   }
 
   void _onRepoChanged() {

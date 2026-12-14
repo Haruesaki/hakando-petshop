@@ -4,7 +4,56 @@ import '../../../../domain/models/user_profile.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/widgets/hakando_network_image.dart';
 import '../../../core/widgets/hakando_tap_scale.dart';
+
+/// Avatar lingkaran profil pelanggan dengan gambar jaringan Web-safe dan fallback inisial.
+class ProfileAvatarCircle extends StatelessWidget {
+  const ProfileAvatarCircle({
+    super.key,
+    required this.profile,
+    this.size = 64,
+  });
+
+  final UserProfile profile;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final trimmedUrl = profile.avatarUrl?.trim();
+    final hasAvatar = trimmedUrl != null && trimmedUrl.isNotEmpty;
+    final initialsText = Text(
+      profile.initials,
+      style: AppTypography.h2.copyWith(
+        color: AppColors.primaryCta,
+        fontWeight: FontWeight.w500,
+      ),
+    );
+
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: AppColors.secondaryTint,
+        shape: BoxShape.circle,
+        border: Border.all(color: AppColors.warmBorder, width: 1.5),
+      ),
+      child: hasAvatar
+          ? HakandoNetworkImage(
+              imageUrl: trimmedUrl,
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+              borderRadius: BorderRadius.circular(size / 2),
+              semanticLabel: 'Foto profil ${profile.name}',
+              fallbackWidget: Center(child: initialsText),
+            )
+          : ExcludeSemantics(child: initialsText),
+    );
+  }
+}
 
 class ProfileUserCard extends StatelessWidget {
   const ProfileUserCard({
@@ -53,41 +102,7 @@ class ProfileUserCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Container(
-            width: 64,
-            height: 64,
-            alignment: Alignment.center,
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              color: AppColors.secondaryTint,
-              shape: BoxShape.circle,
-              border: Border.all(color: AppColors.warmBorder, width: 1.5),
-            ),
-            child: profile.avatarUrl != null
-                ? Image.network(
-                    profile.avatarUrl!,
-                    width: 64,
-                    height: 64,
-                    fit: BoxFit.cover,
-                    semanticLabel: 'Foto profil ${profile.name}',
-                    errorBuilder: (_, _, _) => Text(
-                      profile.initials,
-                      style: AppTypography.h2.copyWith(
-                        color: AppColors.primaryCta,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  )
-                : ExcludeSemantics(
-                    child: Text(
-                      profile.initials,
-                      style: AppTypography.h2.copyWith(
-                        color: AppColors.primaryCta,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-          ),
+          ProfileAvatarCircle(profile: profile),
           const SizedBox(width: 14),
           Expanded(
             child: Column(

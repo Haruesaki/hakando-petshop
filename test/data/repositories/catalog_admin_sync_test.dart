@@ -132,7 +132,7 @@ void main() {
       expect(repo.cartCount, 2);
     });
 
-    test('hydrateFromApi, loadMoreProducts, filterProducts, dan searchProductsRemote mengisolasi kategori HDK lintas halaman', () async {
+    test('hydrateFromApi, loadMoreProducts, filterProducts, dan searchProductsRemote menyaring kategori kata hewan lintas halaman', () async {
       final requestedPaths = <String>[];
       final repo = buildCatalogRepo((request) async {
         requestedPaths.add('${request.method} ${request.url.path}?${request.url.query}');
@@ -167,8 +167,8 @@ void main() {
               'data': [
                 {
                   'id': 14,
-                  'name': 'HDK',
-                  'slug': 'hdk',
+                  'name': 'Makanan Hewan (Kucing)',
+                  'slug': 'makanan-hewan-kucing',
                   'description': 'Kelompok Hakando',
                   'image_url':
                       'https://mola.forloop.my.id/storage/categories/hdk.png',
@@ -338,12 +338,12 @@ void main() {
       final categories = repo.getCategories();
       expect(categories, hasLength(1));
       expect(categories.single.id, '14');
-      expect(categories.single.name, 'HDK');
+      expect(categories.single.name, 'Makanan Hewan (Kucing)');
       expect(
         categories.single.imageUrl,
         'https://mola.forloop.my.id/storage/categories/hdk.png',
       );
-      expect(repo.getCategoryById('14').name, 'HDK');
+      expect(repo.getCategoryById('14').name, 'Makanan Hewan (Kucing)');
 
       expect(repo.getAllProducts(), hasLength(2));
       expect(repo.getAllProducts().first.price, 185000);
@@ -381,14 +381,14 @@ void main() {
       );
     });
 
-    test('hydrateFromApi menampilkan daftar kosong bersih saat kategori HDK punya 0 produk di server', () async {
+    test('hydrateFromApi menampilkan daftar kosong bersih saat kategori hewan punya 0 produk di server', () async {
       final repo = buildCatalogRepo((request) async {
         if (request.url.path == '/api/categories') {
           return http.Response(
             jsonEncode({
               'success': true,
               'data': [
-                {'id': 14, 'name': 'HDK', 'slug': 'hdk', 'is_active': true},
+                {'id': 14, 'name': 'Makanan Hewan', 'slug': 'makanan-hewan', 'is_active': true},
                 {'id': 13, 'name': 'Hampers', 'slug': 'rte-hampers', 'is_active': true},
               ],
             }),
@@ -798,8 +798,8 @@ void main() {
               'data': [
                 {
                   'id': 1,
-                  'name': 'HDK',
-                  'slug': 'hdk',
+                  'name': 'Makanan Hewan (Kucing)',
+                  'slug': 'makanan-hewan-kucing',
                   'description': 'Nutrisi harian',
                   'image_url':
                       'https://mola.forloop.my.id/storage/categories/cat.png',
@@ -932,7 +932,7 @@ void main() {
 
       expect(repo.categories, hasLength(1));
       expect(repo.categories.single.id, '1');
-      expect(repo.categories.single.slug, 'hdk');
+      expect(repo.categories.single.slug, 'makanan-hewan-kucing');
       expect(repo.categories.single.extraProductCount, 7);
       expect(
         repo.categories.single.imageUrl,
@@ -972,7 +972,7 @@ void main() {
             jsonEncode({
               'success': true,
               'data': [
-                {'id': 5, 'name': 'HDK Vitamin', 'slug': 'hdk-vitamin', 'is_active': true},
+                {'id': 5, 'name': 'Vitamin Hewan', 'slug': 'vitamin-hewan', 'is_active': true},
               ],
             }),
             200,

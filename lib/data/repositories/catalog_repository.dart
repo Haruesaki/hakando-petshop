@@ -25,7 +25,7 @@ class CatalogRepository {
     CartSyncService? cartSyncService,
     TokenStorageService? tokenStorage,
     bool? enableRemoteApi,
-    String storeCategoryPrefix = 'hdk',
+    String storeCategoryPrefix = 'hewan',
   })  : _cartItems = List<CartItem>.from(
           initialCartItems ?? _seedInitialCartItems(initialCartCount),
         ),
