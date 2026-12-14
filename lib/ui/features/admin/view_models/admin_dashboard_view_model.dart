@@ -12,6 +12,9 @@ class AdminDashboardViewModel extends ChangeNotifier {
 
   final AdminRepository _repository;
 
+  bool get isSyncing => _repository.isSyncing;
+  String? get lastError => _repository.lastError;
+
   int get activeProductCount => _repository.activeProductCount;
   int get lowStockCount => _repository.lowStockCount;
   int get totalCategoryCount => _repository.totalCategoryCount;
@@ -23,8 +26,12 @@ class AdminDashboardViewModel extends ChangeNotifier {
   List<AdminActivityLog> get recentActivities =>
       _repository.activities.take(3).toList(growable: false);
 
-  void updateStock(String productId, int newStock) {
-    _repository.updateProductStock(productId, newStock);
+  Future<void> refreshData({bool force = true}) {
+    return _repository.syncFromApi(force: force);
+  }
+
+  Future<bool> updateStock(String productId, int newStock) {
+    return _repository.updateProductStockAsync(productId, newStock);
   }
 
   void _onRepoChanged() => notifyListeners();

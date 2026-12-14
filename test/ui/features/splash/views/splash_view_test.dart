@@ -7,10 +7,13 @@ import 'package:hakando/app/app_routes.dart';
 import 'package:hakando/app/hakando_app.dart';
 import 'package:hakando/data/models/auth_response.dart';
 import 'package:hakando/data/repositories/auth_repository.dart';
+import 'package:hakando/data/repositories/catalog_repository.dart';
+import 'package:hakando/data/services/auth_session_bus.dart';
 import 'package:hakando/domain/models/startup_session_result.dart';
 import 'package:hakando/domain/models/user_profile.dart';
 import 'package:hakando/ui/core/widgets/hakando_logo.dart';
 import 'package:hakando/ui/features/auth/views/login_view.dart';
+import 'package:hakando/ui/features/home/views/home_view.dart';
 import 'package:hakando/ui/features/splash/view_models/splash_view_model.dart';
 import 'package:hakando/ui/features/splash/views/splash_view.dart';
 
@@ -41,22 +44,18 @@ class _FakeAuthRepository implements AuthRepository {
   Future<void> logout() async {}
 }
 
-MaterialApp _buildTestApp(Widget home, {WidgetBuilder? profileBuilder}) {
+MaterialApp _buildTestApp(Widget home, {WidgetBuilder? homeBuilder}) {
   return MaterialApp(
     home: home,
     routes: {
       AppRoutes.login: AppRoutes.routes[AppRoutes.login]!,
-      AppRoutes.profile: profileBuilder ??
-          (context) {
-            final args = ModalRoute.of(context)?.settings.arguments;
-            final isOffline =
-                args is ProfileRouteArguments ? args.isOffline : false;
-            return Scaffold(
-              body: Center(
-                child: Text(isOffline ? 'Profil Offline' : 'Profil Online'),
+      AppRoutes.home: homeBuilder ??
+          (_) => const Scaffold(
+                body: Center(child: Text('Halaman Beranda')),
               ),
-            );
-          },
+      AppRoutes.adminHome: (_) => const Scaffold(
+            body: Center(child: Text('Halaman Beranda Admin')),
+          ),
     },
   );
 }
@@ -194,7 +193,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Berpindah ke Profil dalam mode offline saat verifikasi jaringan gagal',
+  testWidgets('Berpindah ke Beranda dalam mode offline saat verifikasi jaringan gagal',
       (WidgetTester tester) async {
     configureViewport(tester);
     final fakeAuth = _FakeAuthRepository(
@@ -228,16 +227,24 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(fakeAuth.verifyCallCount, 1);
-    expect(find.text('Profil Offline'), findsOneWidget);
+    expect(find.text('Halaman Beranda'), findsOneWidget);
+    final homeArgs =
+        ModalRoute.of(tester.element(find.text('Halaman Beranda')))
+            ?.settings
+            .arguments;
+    expect(
+      homeArgs,
+      isA<HomeRouteArguments>().having((a) => a.fromSplash, 'fromSplash', isTrue),
+    );
     expect(tester.takeException(), isNull);
   });
 
   testWidgets(
-      'HakandoApp selalu memulai dari SplashView meskipun URL awal /login atau /profile',
+      'HakandoApp selalu memulai dari SplashView meskipun URL awal /login, /home, atau /profile',
       (WidgetTester tester) async {
     configureViewport(tester);
 
-    for (final route in [AppRoutes.login, AppRoutes.profile]) {
+    for (final route in [AppRoutes.login, AppRoutes.home, AppRoutes.profile]) {
       tester.binding.platformDispatcher.defaultRouteNameTestValue = route;
       await tester.pumpWidget(const HakandoApp());
       await tester.pump();
@@ -253,6 +260,70 @@ void main() {
     }
 
     tester.binding.platformDispatcher.clearDefaultRouteNameTestValue();
+  });
+
+  testWidgets(
+      'HakandoApp mengarahkan ke LoginView dengan notice, mereset keranjang, dan menjaga guard saat 401',
+      (WidgetTester tester) async {
+    configureViewport(tester);
+    final sessionBus = AuthSessionBus();
+    final navigatorKey = GlobalKey<NavigatorState>();
+    addTearDown(sessionBus.dispose);
+
+    final sampleProduct = CatalogRepository.shared.getAllProducts().first;
+    CatalogRepository.shared.addToCart(
+      product: sampleProduct,
+      variant: sampleProduct.variants.first,
+    );
+    expect(CatalogRepository.shared.cartCount, greaterThan(0));
+
+    await tester.pumpWidget(
+      HakandoApp(
+        sessionBus: sessionBus,
+        navigatorKey: navigatorKey,
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 1200));
+    await tester.pumpAndSettle();
+
+    navigatorKey.currentState!.pushReplacementNamed(AppRoutes.home);
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeView), findsOneWidget);
+    expect(find.byType(LoginView), findsNothing);
+
+    const expiredMessage =
+        'Sesi login Anda telah berakhir. Silakan masuk kembali.';
+    sessionBus.notifySessionExpired(expiredMessage);
+    sessionBus.notifySessionExpired('Pesan duplikat yang harus diabaikan');
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(LoginView), findsOneWidget);
+    expect(find.byType(HomeView), findsNothing);
+    expect(find.text(expiredMessage), findsOneWidget);
+    expect(find.text('Pesan duplikat yang harus diabaikan'), findsNothing);
+    expect(CatalogRepository.shared.cartCount, 0);
+    expect(navigatorKey.currentState?.canPop(), isFalse);
+    expect(tester.takeException(), isNull);
+
+    // Pastikan guard direset setelah redirect sehingga 401 berikutnya tetap tertangani.
+    navigatorKey.currentState!.pushReplacementNamed(AppRoutes.home);
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeView), findsOneWidget);
+
+    sessionBus.notifySessionExpired('Sesi berakhir lagi.');
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.byType(LoginView), findsOneWidget);
+    expect(find.text('Sesi berakhir lagi.'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+
+    // Memastikan StreamSubscription sudah dibatalkan saat HakandoApp di-dispose.
+    sessionBus.notifySessionExpired('Setelah dispose');
+    await tester.pump();
+    expect(tester.takeException(), isNull);
   });
 
   test('Default minimumDuration adalah 1000ms dan resolve selalu memverifikasi ke repository',
@@ -277,8 +348,49 @@ void main() {
 
     final resolved = await viewModel.resolveNextRoute();
     expect(onlineAuth.verifyCallCount, 1);
-    expect(resolved, AppRoutes.profile);
+    expect(resolved, AppRoutes.home);
+    expect(viewModel.statusMessage, 'Sesi aktif. Menyiapkan beranda...');
     viewModel.dispose();
+
+    final offlineAuth = _FakeAuthRepository(
+      const StartupSessionResult(
+        status: StartupSessionStatus.authenticatedOffline,
+        rememberMe: true,
+      ),
+    );
+    final offlineVm = SplashViewModel(
+      authRepository: offlineAuth,
+      minimumDuration: const Duration(milliseconds: 40),
+    );
+
+    final resolvedOffline = await offlineVm.resolveNextRoute();
+    expect(resolvedOffline, AppRoutes.home);
+    expect(
+      offlineVm.statusMessage,
+      'Mode offline aktif. Memuat beranda...',
+    );
+    offlineVm.dispose();
+
+    final adminAuth = _FakeAuthRepository(
+      const StartupSessionResult(
+        status: StartupSessionStatus.authenticatedOnline,
+        profile: UserProfile(
+          name: 'Admin Hakando',
+          email: 'admin@hakando.id',
+          role: 'admin',
+          membershipLabel: 'Admin Toko',
+          pets: [],
+        ),
+      ),
+    );
+    final adminVm = SplashViewModel(
+      authRepository: adminAuth,
+      minimumDuration: const Duration(milliseconds: 40),
+    );
+
+    final resolvedAdmin = await adminVm.resolveNextRoute();
+    expect(resolvedAdmin, AppRoutes.adminHome);
+    adminVm.dispose();
   });
 
   testWidgets('Aman pada skala teks 2.0x, reduce motion, dan pedoman aksesibilitas',

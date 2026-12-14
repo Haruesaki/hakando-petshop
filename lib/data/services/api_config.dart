@@ -70,11 +70,12 @@ abstract final class ApiConfig {
   static Map<String, String> defaultHeaders({
     String? token,
     String? apiKeyOverride,
+    bool includeJsonContentType = true,
   }) {
     final effectiveKey = (apiKeyOverride ?? apiKey).trim();
     return {
       'Accept': 'application/json',
-      'Content-Type': 'application/json',
+      if (includeJsonContentType) 'Content-Type': 'application/json',
       if (effectiveKey.isNotEmpty) 'api-key': effectiveKey,
       if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
     };

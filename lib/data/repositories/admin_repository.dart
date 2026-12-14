@@ -1,15 +1,37 @@
 import 'package:flutter/foundation.dart';
 
 import '../../domain/models/admin_models.dart';
+import '../models/category_dto.dart';
+import '../models/history_dto.dart';
+import '../models/notification_dto.dart';
+import '../models/product_dto.dart';
+import '../services/api_client.dart';
+import '../services/api_config.dart';
+import '../services/catalog_api_service.dart';
+import '../services/history_api_service.dart';
+import '../services/notification_api_service.dart';
 
 /// Repository terpusat dan reaktif untuk seluruh modul Admin Hakando (A01-A11).
 class AdminRepository extends ChangeNotifier {
-  AdminRepository() {
+  AdminRepository({
+    CatalogApiService? catalogApiService,
+    NotificationApiService? notificationApiService,
+    HistoryApiService? historyApiService,
+    bool? enableRemoteApi,
+    this._storeCategoryPrefix = 'hdk',
+  })  : _providedCatalogApiService = catalogApiService,
+        _providedNotificationApiService = notificationApiService,
+        _providedHistoryApiService = historyApiService,
+        _isRemoteEnabled = enableRemoteApi ?? ApiConfig.isConfigured {
     _categories = List<AdminCategory>.from(_seedCategories);
     _products = List<AdminProduct>.from(_seedProducts);
-    _orders = List<AdminOrder>.from(_seedOrders);
+    _orders = _isRemoteEnabled
+        ? <AdminOrder>[]
+        : List<AdminOrder>.from(_seedOrders);
     _notifications = List<AdminNotificationItem>.from(_seedNotifications);
-    _chatThreads = List<AdminChatThread>.from(_seedChatThreads);
+    _chatThreads = _isRemoteEnabled
+        ? <AdminChatThread>[]
+        : List<AdminChatThread>.from(_seedChatThreads);
     _activities = List<AdminActivityLog>.from(_seedActivities);
   }
 
@@ -21,12 +43,31 @@ class AdminRepository extends ChangeNotifier {
     'Stok tersedia',
   ];
 
+  final CatalogApiService? _providedCatalogApiService;
+  final NotificationApiService? _providedNotificationApiService;
+  final HistoryApiService? _providedHistoryApiService;
+  final bool _isRemoteEnabled;
+  final String _storeCategoryPrefix;
+
+  late final CatalogApiService _catalogApiService =
+      _providedCatalogApiService ?? CatalogApiService();
+  late final NotificationApiService _notificationApiService =
+      _providedNotificationApiService ?? NotificationApiService();
+  late final HistoryApiService _historyApiService =
+      _providedHistoryApiService ?? HistoryApiService();
+
   late List<AdminCategory> _categories;
   late List<AdminProduct> _products;
   late List<AdminOrder> _orders;
   late List<AdminNotificationItem> _notifications;
   late List<AdminChatThread> _chatThreads;
   late List<AdminActivityLog> _activities;
+
+  bool _isSyncing = false;
+  String? _lastError;
+
+  bool get isSyncing => _isSyncing;
+  String? get lastError => _lastError;
 
   List<AdminCategory> get categories => List.unmodifiable(_categories);
   List<AdminProduct> get products => List.unmodifiable(_products);
@@ -303,6 +344,643 @@ class AdminRepository extends ChangeNotifier {
     }).toList();
 
     notifyListeners();
+  }
+
+  // --- Sinkronisasi & Operasi Async Mola Store API ---
+
+  /// Menyinkronkan kategori, produk, notifikasi, dan riwayat aktivitas dari API.
+  Future<void> syncFromApi({bool force = false}) async {
+    if (!_isRemoteEnabled) return;
+    if (_isSyncing && !force) return;
+
+    _isSyncing = true;
+    _lastError = null;
+    notifyListeners();
+
+    List<AdminCategory>? fetchedCategories;
+    List<AdminProduct>? fetchedProducts;
+    PaginatedNotificationsDto? fetchedNotifications;
+    PaginatedHistoriesDto? fetchedHistories;
+
+    try {
+      await Future.wait<void>([
+        () async {
+          try {
+            final allCategories = await _catalogApiService.getAllCategories();
+            final storeCategories = CatalogApiService.filterStoreCategories(
+              allCategories,
+              storePrefix: _storeCategoryPrefix,
+            );
+            fetchedCategories = storeCategories.isEmpty
+                ? const []
+                : storeCategories.map(_mapCategoryDto).toList(growable: false);
+
+            if (storeCategories.isEmpty) {
+              fetchedProducts = const [];
+              return;
+            }
+
+            final collectedProducts = <AdminProduct>[];
+            final seenProductIds = <int>{};
+            const maxPagesPerCategory = 5;
+
+            for (final cat in storeCategories) {
+              var page = 1;
+              while (page <= maxPagesPerCategory) {
+                final pageResult =
+                    await _catalogApiService.getProductsByCategory(
+                  cat.id,
+                  page: page,
+                );
+                for (final dto in pageResult.items) {
+                  if (seenProductIds.add(dto.id)) {
+                    collectedProducts.add(
+                      _mapProductDto(
+                        dto,
+                        fallbackCategoryId: cat.id.toString(),
+                        fallbackCategoryName: cat.name,
+                      ),
+                    );
+                  }
+                }
+                if (!pageResult.pagination.hasNextPage) {
+                  break;
+                }
+                page++;
+              }
+            }
+
+            fetchedProducts = List<AdminProduct>.unmodifiable(collectedProducts);
+          } on ApiException catch (e) {
+            _lastError ??= e.message;
+          } catch (e) {
+            _lastError ??= e.toString();
+          }
+        }(),
+        () async {
+          try {
+            fetchedNotifications =
+                await _notificationApiService.getNotifications();
+          } on ApiException catch (e) {
+            if (!e.isUnauthorized) {
+              _lastError ??= e.message;
+            }
+          } catch (e) {
+            _lastError ??= e.toString();
+          }
+        }(),
+        () async {
+          try {
+            fetchedHistories = await _historyApiService.getHistories();
+          } on ApiException catch (e) {
+            if (!e.isUnauthorized) {
+              _lastError ??= e.message;
+            }
+          } catch (e) {
+            _lastError ??= e.toString();
+          }
+        }(),
+      ]);
+
+      if (fetchedCategories != null) {
+        _categories = fetchedCategories!;
+      }
+
+      if (fetchedProducts != null) {
+        _products = fetchedProducts!;
+      }
+
+      if (fetchedNotifications != null) {
+        _notifications = fetchedNotifications!.items
+            .map(_mapNotificationDto)
+            .toList(growable: false);
+      }
+
+      if (fetchedHistories != null) {
+        _activities = fetchedHistories!.items
+            .map(_mapHistoryDto)
+            .toList(growable: false);
+      }
+    } finally {
+      _isSyncing = false;
+      notifyListeners();
+    }
+  }
+
+  /// Menyimpan atau memperbarui kategori secara async melalui API (fallback lokal bila offline).
+  Future<bool> saveCategoryAsync({
+    String? id,
+    required String name,
+    String? slug,
+    required String description,
+    required bool isActive,
+    String? imageName,
+    String? imagePath,
+    List<int>? imageBytes,
+    String? imageFilename,
+  }) async {
+    final trimmedName = name.trim();
+    final trimmedDesc = description.trim();
+    final remoteId = id != null ? int.tryParse(id) : null;
+
+    if (!_isRemoteEnabled || (id != null && remoteId == null)) {
+      saveCategory(
+        id: id,
+        name: trimmedName,
+        description: trimmedDesc,
+        isActive: isActive,
+        imageName: imageName,
+      );
+      return true;
+    }
+
+    _lastError = null;
+    try {
+      if (remoteId == null) {
+        final dto = await _catalogApiService.createCategory(
+          name: trimmedName,
+          slug: slug,
+          description: trimmedDesc,
+          imagePath: imagePath,
+          imageBytes: imageBytes,
+          imageFilename: imageFilename,
+          isActive: isActive,
+        );
+        final created = _mapCategoryDto(
+          dto,
+          fallbackSlug: slug,
+          fallbackDescription: trimmedDesc,
+          fallbackImageName: imageName,
+        );
+        _categories = [created, ..._categories];
+        _pushActivity('Tambah kategori • ${created.name}');
+      } else {
+        final existing = getCategoryById(id!);
+        final dto = await _catalogApiService.updateCategory(
+          remoteId,
+          name: trimmedName,
+          slug: slug,
+          description: trimmedDesc,
+          imagePath: imagePath,
+          imageBytes: imageBytes,
+          imageFilename: imageFilename,
+          isActive: isActive,
+        );
+        final updated = _mapCategoryDto(
+          dto,
+          fallbackSlug: slug ?? existing?.slug,
+          fallbackDescription: trimmedDesc,
+          fallbackExtraProductCount: existing?.extraProductCount,
+          fallbackImageName: imageName ?? existing?.imageName,
+          fallbackImageUrl: existing?.imageUrl,
+        );
+        var replaced = false;
+        _categories = _categories.map((item) {
+          if (item.id != id) return item;
+          replaced = true;
+          return updated;
+        }).toList();
+        if (!replaced) {
+          _categories = [updated, ..._categories];
+        }
+        _products = _products.map((product) {
+          if (product.categoryId != id) return product;
+          return product.copyWith(categoryName: updated.name);
+        }).toList();
+        _pushActivity('Update kategori • ${updated.name}');
+      }
+      notifyListeners();
+      return true;
+    } on ApiException catch (e) {
+      _lastError = e.message;
+      notifyListeners();
+      return false;
+    } catch (e) {
+      _lastError = e.toString();
+      notifyListeners();
+      return false;
+    }
+  }
+
+  /// Menghapus kategori secara async dan mengembalikan `null` jika berhasil, atau pesan error.
+  Future<String?> deleteCategoryAsync(String categoryId) async {
+    final remoteId = int.tryParse(categoryId);
+    if (!_isRemoteEnabled || remoteId == null) {
+      final ok = deleteCategory(categoryId);
+      return ok ? null : 'Kategori masih memiliki produk atau tidak ditemukan.';
+    }
+
+    _lastError = null;
+    try {
+      final target = getCategoryById(categoryId);
+      await _catalogApiService.deleteCategory(remoteId);
+      _categories = _categories.where((c) => c.id != categoryId).toList();
+      _pushActivity('Hapus kategori • ${target?.name ?? categoryId}');
+      notifyListeners();
+      return null;
+    } on ApiException catch (e) {
+      _lastError = e.message;
+      notifyListeners();
+      return e.message;
+    } catch (e) {
+      final message = e.toString();
+      _lastError = message;
+      notifyListeners();
+      return message;
+    }
+  }
+
+  /// Menyimpan atau memperbarui produk secara async melalui API (fallback lokal bila offline).
+  Future<bool> saveProductAsync({
+    String? id,
+    required String name,
+    required String categoryId,
+    String? slug,
+    required String sku,
+    required int price,
+    required int stock,
+    required double weightKg,
+    required String description,
+    required bool isActive,
+    String? imageName,
+    String? imagePath,
+    List<int>? imageBytes,
+    String? imageFilename,
+  }) async {
+    final trimmedName = name.trim();
+    final trimmedDesc = description.trim();
+    final resolvedSku = sku.trim().isEmpty
+        ? 'HK-PR-${(_products.length + 1).toString().padLeft(3, '0')}'
+        : sku.trim();
+    final remoteId = id != null ? int.tryParse(id) : null;
+
+    if (!_isRemoteEnabled || (id != null && remoteId == null)) {
+      saveProduct(
+        id: id,
+        name: trimmedName,
+        categoryId: categoryId,
+        sku: resolvedSku,
+        price: price,
+        stock: stock,
+        weightKg: weightKg,
+        description: trimmedDesc,
+        isActive: isActive,
+        imageName: imageName,
+      );
+      return true;
+    }
+
+    final parsedCategoryId = int.tryParse(categoryId);
+    final fallbackCategoryName = getCategoryById(categoryId)?.name ?? 'Umum';
+
+    _lastError = null;
+    try {
+      if (remoteId == null) {
+        final dto = await _catalogApiService.createProduct(
+          categoryId: parsedCategoryId,
+          name: trimmedName,
+          slug: slug,
+          sku: resolvedSku,
+          description: trimmedDesc,
+          price: price,
+          stock: stock,
+          weight: weightKg,
+          imagePath: imagePath,
+          imageBytes: imageBytes,
+          imageFilename: imageFilename,
+          isActive: isActive,
+        );
+        final created = _mapProductDto(
+          dto,
+          fallbackCategoryId: categoryId,
+          fallbackCategoryName: fallbackCategoryName,
+          fallbackSlug: slug,
+          fallbackSku: resolvedSku,
+          fallbackWeightKg: weightKg,
+          fallbackDescription: trimmedDesc,
+          fallbackImageName: imageName,
+        );
+        _products = [created, ..._products];
+        _pushActivity('Tambah produk • ${created.name}');
+      } else {
+        final existing = getProductById(id!);
+        final dto = await _catalogApiService.updateProduct(
+          remoteId,
+          categoryId: parsedCategoryId,
+          name: trimmedName,
+          slug: slug,
+          sku: resolvedSku,
+          description: trimmedDesc,
+          price: price,
+          stock: stock,
+          weight: weightKg,
+          imagePath: imagePath,
+          imageBytes: imageBytes,
+          imageFilename: imageFilename,
+          isActive: isActive,
+        );
+        final updated = _mapProductDto(
+          dto,
+          fallbackCategoryId: categoryId,
+          fallbackCategoryName: fallbackCategoryName,
+          fallbackSlug: slug ?? existing?.slug,
+          fallbackSku: resolvedSku,
+          fallbackWeightKg: weightKg,
+          fallbackDescription: trimmedDesc,
+          fallbackImageName: imageName ?? existing?.imageName,
+          fallbackImageUrl: existing?.imageUrl,
+        );
+        var replaced = false;
+        _products = _products.map((item) {
+          if (item.id != id) return item;
+          replaced = true;
+          return updated;
+        }).toList();
+        if (!replaced) {
+          _products = [updated, ..._products];
+        }
+        _pushActivity('Update produk • ${updated.name}');
+      }
+      notifyListeners();
+      return true;
+    } on ApiException catch (e) {
+      _lastError = e.message;
+      notifyListeners();
+      return false;
+    } catch (e) {
+      _lastError = e.toString();
+      notifyListeners();
+      return false;
+    }
+  }
+
+  /// Memperbarui stok produk secara async melalui API (fallback lokal bila offline).
+  Future<bool> updateProductStockAsync(String productId, int newStock) async {
+    final safeStock = newStock < 0 ? 0 : newStock;
+    final remoteId = int.tryParse(productId);
+    if (!_isRemoteEnabled || remoteId == null) {
+      updateProductStock(productId, safeStock);
+      return true;
+    }
+
+    _lastError = null;
+    try {
+      final existing = getProductById(productId);
+      final nextActive = safeStock > 0 ? true : existing?.isActive;
+      final dto = await _catalogApiService.updateProduct(
+        remoteId,
+        stock: safeStock,
+        isActive: nextActive,
+      );
+      final updated = _mapProductDto(
+        dto,
+        fallbackCategoryId: existing?.categoryId,
+        fallbackCategoryName: existing?.categoryName,
+        fallbackSlug: existing?.slug,
+        fallbackSku: existing?.sku,
+        fallbackWeightKg: existing?.weightKg,
+        fallbackDescription: existing?.description,
+        fallbackImageName: existing?.imageName,
+        fallbackImageUrl: existing?.imageUrl,
+      );
+      _products = _products.map((item) {
+        if (item.id != productId) return item;
+        return updated;
+      }).toList();
+      _pushActivity('Atur stok (${updated.stock}) • ${updated.name}');
+      notifyListeners();
+      return true;
+    } on ApiException catch (e) {
+      _lastError = e.message;
+      notifyListeners();
+      return false;
+    } catch (e) {
+      _lastError = e.toString();
+      notifyListeners();
+      return false;
+    }
+  }
+
+  /// Menghapus produk secara async melalui API (fallback lokal bila offline).
+  Future<bool> deleteProductAsync(String productId) async {
+    final remoteId = int.tryParse(productId);
+    if (!_isRemoteEnabled || remoteId == null) {
+      deleteProduct(productId);
+      return true;
+    }
+
+    _lastError = null;
+    try {
+      final target = getProductById(productId);
+      await _catalogApiService.deleteProduct(remoteId);
+      _products = _products.where((item) => item.id != productId).toList();
+      _pushActivity('Hapus produk • ${target?.name ?? productId}');
+      notifyListeners();
+      return true;
+    } on ApiException catch (e) {
+      _lastError = e.message;
+      notifyListeners();
+      return false;
+    } catch (e) {
+      _lastError = e.toString();
+      notifyListeners();
+      return false;
+    }
+  }
+
+  /// Menandai satu notifikasi sebagai sudah dibaca secara async.
+  Future<void> markNotificationReadAsync(String notificationId) async {
+    final remoteId = int.tryParse(notificationId);
+    if (!_isRemoteEnabled || remoteId == null) {
+      markNotificationRead(notificationId);
+      return;
+    }
+
+    _lastError = null;
+    try {
+      await _notificationApiService.markAsRead(remoteId);
+      _notifications = _notifications.map((item) {
+        if (item.id != notificationId) return item;
+        return item.copyWith(isRead: true);
+      }).toList();
+      notifyListeners();
+    } on ApiException catch (e) {
+      _lastError = e.message;
+      notifyListeners();
+    } catch (e) {
+      _lastError = e.toString();
+      notifyListeners();
+    }
+  }
+
+  /// Menandai seluruh notifikasi sebagai sudah dibaca secara async.
+  Future<void> markAllNotificationsReadAsync() async {
+    if (!_isRemoteEnabled) {
+      markAllNotificationsRead();
+      return;
+    }
+
+    _lastError = null;
+    try {
+      await _notificationApiService.markAllAsRead();
+      _notifications =
+          _notifications.map((item) => item.copyWith(isRead: true)).toList();
+      notifyListeners();
+    } on ApiException catch (e) {
+      _lastError = e.message;
+      notifyListeners();
+    } catch (e) {
+      _lastError = e.toString();
+      notifyListeners();
+    }
+  }
+
+  /// Menghapus satu notifikasi secara async.
+  Future<void> deleteNotificationAsync(String notificationId) async {
+    final remoteId = int.tryParse(notificationId);
+    if (!_isRemoteEnabled || remoteId == null) {
+      deleteNotification(notificationId);
+      return;
+    }
+
+    _lastError = null;
+    try {
+      await _notificationApiService.deleteNotification(remoteId);
+      _notifications =
+          _notifications.where((item) => item.id != notificationId).toList();
+      notifyListeners();
+    } on ApiException catch (e) {
+      _lastError = e.message;
+      notifyListeners();
+    } catch (e) {
+      _lastError = e.toString();
+      notifyListeners();
+    }
+  }
+
+  AdminCategory _mapCategoryDto(
+    CategoryDto dto, {
+    String? fallbackSlug,
+    String? fallbackDescription,
+    int? fallbackExtraProductCount,
+    String? fallbackImageName,
+    String? fallbackImageUrl,
+  }) {
+    final cleanSlug = dto.slug.trim();
+    return AdminCategory(
+      id: dto.id.toString(),
+      name: dto.name,
+      slug: cleanSlug.isNotEmpty ? cleanSlug : fallbackSlug,
+      description: dto.description ?? fallbackDescription ?? '',
+      isActive: dto.isActive,
+      extraProductCount: dto.productsCount ?? fallbackExtraProductCount ?? 0,
+      imageName: dto.image ?? fallbackImageName,
+      imageUrl: dto.imageUrl ?? fallbackImageUrl,
+    );
+  }
+
+  AdminProduct _mapProductDto(
+    ProductDto dto, {
+    String? fallbackCategoryId,
+    String? fallbackCategoryName,
+    String? fallbackSlug,
+    String? fallbackSku,
+    double? fallbackWeightKg,
+    String? fallbackDescription,
+    String? fallbackImageName,
+    String? fallbackImageUrl,
+  }) {
+    final resolvedCategoryId =
+        dto.category?.id.toString() ?? fallbackCategoryId ?? '';
+    final rawCategoryName = dto.category?.name.trim();
+    final resolvedCategoryName =
+        (rawCategoryName != null && rawCategoryName.isNotEmpty)
+            ? rawCategoryName
+            : (getCategoryById(resolvedCategoryId)?.name ??
+                fallbackCategoryName ??
+                'Umum');
+    final cleanSlug = dto.slug.trim();
+    final cleanSku = dto.sku.trim();
+
+    return AdminProduct(
+      id: dto.id.toString(),
+      name: dto.name,
+      slug: cleanSlug.isNotEmpty ? cleanSlug : fallbackSlug,
+      categoryId: resolvedCategoryId,
+      categoryName: resolvedCategoryName,
+      sku: cleanSku.isNotEmpty ? cleanSku : (fallbackSku ?? ''),
+      price: dto.priceInt,
+      stock: dto.stock,
+      weightKg: dto.weight ?? fallbackWeightKg ?? 0.0,
+      description: dto.description ?? fallbackDescription ?? '',
+      isActive: dto.isActive,
+      imageName: dto.image ?? fallbackImageName,
+      imageUrl: dto.imageUrl ?? fallbackImageUrl,
+    );
+  }
+
+  AdminNotificationItem _mapNotificationDto(NotificationItemDto dto) {
+    return AdminNotificationItem(
+      id: dto.id.toString(),
+      title: dto.title,
+      body: dto.message,
+      timeLabel: _formatRelativeTime(dto.createdAt),
+      type: _mapNotificationType(dto.type),
+      isRead: dto.isRead,
+    );
+  }
+
+  AdminNotificationType _mapNotificationType(String rawType) {
+    final lower = rawType.trim().toLowerCase();
+    if (lower.contains('stok') || lower.contains('stock')) {
+      return AdminNotificationType.stok;
+    }
+    if (lower.contains('pesanan') ||
+        lower.contains('order') ||
+        lower.contains('checkout') ||
+        lower.contains('payment')) {
+      return AdminNotificationType.pesanan;
+    }
+    return AdminNotificationType.produk;
+  }
+
+  AdminActivityLog _mapHistoryDto(HistoryItemDto dto) {
+    final activity = dto.activity.trim();
+    final description = dto.description.trim();
+    final summary = (activity.isNotEmpty && description.isNotEmpty)
+        ? '$activity • $description'
+        : (description.isNotEmpty ? description : activity);
+
+    return AdminActivityLog(
+      id: dto.id.toString(),
+      summary: summary.isNotEmpty ? summary : 'Aktivitas #${dto.id}',
+      timeLabel: _formatRelativeTime(dto.createdAt),
+    );
+  }
+
+  static String _formatRelativeTime(DateTime? dateTime) {
+    if (dateTime == null) return 'Baru saja';
+    final local = dateTime.toLocal();
+    final diff = DateTime.now().difference(local);
+    if (diff.inMinutes < 1) return 'Baru saja';
+    if (diff.inHours < 1) return '${diff.inMinutes} mnt lalu';
+    if (diff.inDays < 1) return '${diff.inHours} jam lalu';
+    if (diff.inDays == 1) return 'Kemarin';
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
+    ];
+    return '${local.day} ${months[local.month - 1]}';
   }
 
   void _pushActivity(String summary) {

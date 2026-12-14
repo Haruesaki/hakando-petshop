@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../../data/repositories/catalog_repository.dart';
+import '../../../../data/services/search_debouncer.dart';
 import '../../../../domain/models/catalog_models.dart';
 
 /// Mengelola state riwayat pencarian, kata kunci populer, dan hasil cepat
@@ -8,18 +11,29 @@ import '../../../../domain/models/catalog_models.dart';
 class SearchViewModel extends ChangeNotifier {
   SearchViewModel({
     CatalogRepository? catalogRepository,
+    SearchDebouncer? debouncer,
     String initialQuery = '',
-  }) : _catalogRepository = catalogRepository ?? CatalogRepository.shared {
+  })  : _catalogRepository = catalogRepository ?? CatalogRepository.shared,
+        _debouncer =
+            debouncer ?? SearchDebouncer(delay: const Duration(milliseconds: 400)) {
     queryController = TextEditingController(text: initialQuery);
     _query = initialQuery;
   }
 
   final CatalogRepository _catalogRepository;
+  final SearchDebouncer _debouncer;
   late final TextEditingController queryController;
   final FocusNode searchFocusNode = FocusNode();
 
   String _query = '';
   String get query => _query;
+
+  List<ProductItem>? _remoteSearchResults;
+  bool _isSearchingRemote = false;
+  bool get isSearchingRemote => _isSearchingRemote;
+
+  int _searchEpoch = 0;
+  bool _isDisposed = false;
 
   List<String> get recentSearches => _catalogRepository.recentSearches;
 
@@ -33,6 +47,9 @@ class SearchViewModel extends ChangeNotifier {
           .take(4)
           .toList(growable: false);
     }
+    if (trimmed.length >= 2 && _remoteSearchResults != null) {
+      return _remoteSearchResults!;
+    }
     return _catalogRepository.filterProducts(
       query: trimmed,
       sortBy: CatalogSortOption.terlaris,
@@ -41,10 +58,30 @@ class SearchViewModel extends ChangeNotifier {
 
   void onQueryChanged(String value) {
     _query = value;
+    _searchEpoch++;
+    final trimmed = value.trim();
+    if (trimmed.length < 2) {
+      _debouncer.cancel();
+      _remoteSearchResults = null;
+      _isSearchingRemote = false;
+      notifyListeners();
+      return;
+    }
+
+    _remoteSearchResults = null;
+    final currentEpoch = _searchEpoch;
     notifyListeners();
+
+    _debouncer.run(() {
+      unawaited(_executeRemoteSearch(trimmed, currentEpoch));
+    });
   }
 
   void clearQuery() {
+    _searchEpoch++;
+    _debouncer.cancel();
+    _remoteSearchResults = null;
+    _isSearchingRemote = false;
     queryController.clear();
     _query = '';
     searchFocusNode.requestFocus();
@@ -56,7 +93,18 @@ class SearchViewModel extends ChangeNotifier {
     queryController.selection = TextSelection.collapsed(offset: keyword.length);
     _query = keyword;
     _catalogRepository.addRecentSearch(keyword);
-    notifyListeners();
+    _searchEpoch++;
+    _debouncer.cancel();
+    _remoteSearchResults = null;
+
+    final trimmed = keyword.trim();
+    if (trimmed.length >= 2) {
+      final currentEpoch = _searchEpoch;
+      unawaited(_executeRemoteSearch(trimmed, currentEpoch));
+    } else {
+      _isSearchingRemote = false;
+      notifyListeners();
+    }
   }
 
   void submitSearch([String? submitted]) {
@@ -64,7 +112,31 @@ class SearchViewModel extends ChangeNotifier {
     if (value.isNotEmpty) {
       _catalogRepository.addRecentSearch(value);
       _query = value;
-      notifyListeners();
+      if (submitted != null && value.length >= 2) {
+        _searchEpoch++;
+        _debouncer.cancel();
+        _remoteSearchResults = null;
+        unawaited(_executeRemoteSearch(value, _searchEpoch));
+      } else {
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<void> _executeRemoteSearch(String keyword, int epoch) async {
+    if (_isDisposed || epoch != _searchEpoch) return;
+    _isSearchingRemote = true;
+    notifyListeners();
+
+    try {
+      final results = await _catalogRepository.searchProductsRemote(keyword);
+      if (_isDisposed || epoch != _searchEpoch) return;
+      _remoteSearchResults = results;
+    } finally {
+      if (!_isDisposed && epoch == _searchEpoch) {
+        _isSearchingRemote = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -80,6 +152,8 @@ class SearchViewModel extends ChangeNotifier {
 
   @override
   void dispose() {
+    _isDisposed = true;
+    _debouncer.dispose();
     queryController.dispose();
     searchFocusNode.dispose();
     super.dispose();

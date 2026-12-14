@@ -12,6 +12,13 @@ class AdminInboxViewModel extends ChangeNotifier {
 
   final AdminRepository _repository;
 
+  bool get isSyncing => _repository.isSyncing;
+  String? get lastError => _repository.lastError;
+
+  Future<void> refreshData({bool force = true}) {
+    return _repository.syncFromApi(force: force);
+  }
+
   // --- State Notifikasi (A09) ---
   AdminNotificationFilter _notificationFilter = AdminNotificationFilter.semua;
   AdminNotificationFilter get notificationFilter => _notificationFilter;
@@ -39,9 +46,12 @@ class AdminInboxViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void markNotificationRead(String id) => _repository.markNotificationRead(id);
-  void markAllNotificationsRead() => _repository.markAllNotificationsRead();
-  void deleteNotification(String id) => _repository.deleteNotification(id);
+  Future<void> markNotificationRead(String id) =>
+      _repository.markNotificationReadAsync(id);
+  Future<void> markAllNotificationsRead() =>
+      _repository.markAllNotificationsReadAsync();
+  Future<void> deleteNotification(String id) =>
+      _repository.deleteNotificationAsync(id);
 
   // --- State Chat Pembeli (A10 & A11) ---
   AdminChatFilter _chatFilter = AdminChatFilter.semua;

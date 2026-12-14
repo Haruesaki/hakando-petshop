@@ -16,6 +16,7 @@ class HomeViewModel extends ChangeNotifier {
   })  : _catalogRepository = catalogRepository ?? CatalogRepository.shared,
         _chatRepository = chatRepository ?? ChatRepository.shared,
         _hasUnreadChatOverride = hasUnreadChat {
+    _catalogRepository.catalogVersionListenable.addListener(_onRepositoryChanged);
     _catalogRepository.cartCountListenable.addListener(_onRepositoryChanged);
     _chatRepository.threadsListenable.addListener(_onRepositoryChanged);
   }
@@ -36,6 +37,13 @@ class HomeViewModel extends ChangeNotifier {
   int _activePromoIndex = 0;
   int get activePromoIndex => _activePromoIndex;
 
+  bool _isLoading = false;
+  bool get isLoading => _isLoading || _catalogRepository.isHydratingCatalog;
+
+  String? get errorMessage => _catalogRepository.catalogError;
+
+  bool _isDisposed = false;
+
   int get cartCount => _catalogRepository.cartCount;
 
   List<PromoBannerItem> get promoBanners => _catalogRepository.getPromoBanners();
@@ -53,6 +61,31 @@ class HomeViewModel extends ChangeNotifier {
   List<ProductItem> get bestSellers =>
       _catalogRepository.getBestSellerProducts();
 
+  /// Memuat ulang data katalog dan keranjang dari API saat tersedia.
+  Future<void> initialize({bool forceRefresh = false}) async {
+    if (_isLoading || _isDisposed) return;
+    _isLoading = true;
+    final shouldHydrate = forceRefresh ||
+        _catalogRepository.catalogVersionListenable.value == 0;
+    final future = Future.wait([
+      if (shouldHydrate)
+        _catalogRepository.hydrateFromApi(forceRefresh: forceRefresh),
+      _catalogRepository.syncCartFromApi(),
+    ]);
+    if (_catalogRepository.isHydratingCatalog && !_isDisposed) {
+      notifyListeners();
+    }
+
+    try {
+      await future;
+    } finally {
+      _isLoading = false;
+      if (!_isDisposed) {
+        notifyListeners();
+      }
+    }
+  }
+
   void toggleCategoriesExpanded() {
     _isCategoriesExpanded = !_isCategoriesExpanded;
     notifyListeners();
@@ -65,11 +98,16 @@ class HomeViewModel extends ChangeNotifier {
   }
 
   void _onRepositoryChanged() {
-    notifyListeners();
+    if (!_isDisposed) {
+      notifyListeners();
+    }
   }
 
   @override
   void dispose() {
+    _isDisposed = true;
+    _catalogRepository.catalogVersionListenable
+        .removeListener(_onRepositoryChanged);
     _catalogRepository.cartCountListenable.removeListener(_onRepositoryChanged);
     _chatRepository.threadsListenable.removeListener(_onRepositoryChanged);
     super.dispose();

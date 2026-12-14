@@ -29,6 +29,10 @@ class _AdminNotificationsViewState extends State<AdminNotificationsView> {
     super.initState();
     _ownsViewModel = widget.viewModel == null;
     _viewModel = widget.viewModel ?? AdminInboxViewModel();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _viewModel.refreshData(force: false);
+    });
   }
 
   @override
@@ -63,11 +67,13 @@ class _AdminNotificationsViewState extends State<AdminNotificationsView> {
                       title: 'Notifikasi',
                       trailing: HakandoTapScale(
                         pressedScale: 0.95,
-                        onTap: () {
-                          _viewModel.markAllNotificationsRead();
+                        onTap: () async {
+                          await _viewModel.markAllNotificationsRead();
+                          if (!context.mounted) return;
+                          final err = _viewModel.lastError;
                           showAdminSnackBar(
                             context,
-                            'Semua notifikasi ditandai sudah dibaca.',
+                            err ?? 'Semua notifikasi ditandai sudah dibaca.',
                           );
                         },
                         child: Padding(
@@ -86,6 +92,21 @@ class _AdminNotificationsViewState extends State<AdminNotificationsView> {
                       ),
                     ),
                   ),
+                  if (_viewModel.isSyncing)
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        AppSpacing.screenHorizontal,
+                        0,
+                        AppSpacing.screenHorizontal,
+                        10,
+                      ),
+                      child: LinearProgressIndicator(
+                        minHeight: 2.5,
+                        semanticsLabel: 'Menyinkronkan notifikasi',
+                        color: AppColors.primaryCta,
+                        backgroundColor: AppColors.secondaryTint,
+                      ),
+                    ),
                   SizedBox(
                     height: 40,
                     child: ListView(
@@ -143,34 +164,53 @@ class _AdminNotificationsViewState extends State<AdminNotificationsView> {
                   ),
                   const SizedBox(height: 16),
                   Expanded(
-                    child: items.isEmpty
-                        ? Center(
-                            child: Text(
-                              'Tidak ada notifikasi pada filter ini.',
-                              style: AppTypography.bodyMd.copyWith(
-                                color: AppColors.mutedText,
+                    child: RefreshIndicator(
+                      color: AppColors.primaryCta,
+                      onRefresh: _viewModel.refreshData,
+                      child: items.isEmpty
+                          ? ListView(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              children: [
+                                SizedBox(
+                                  height: 220,
+                                  child: Center(
+                                    child: Text(
+                                      'Tidak ada notifikasi pada filter ini.',
+                                      style: AppTypography.bodyMd.copyWith(
+                                        color: AppColors.mutedText,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            )
+                          : ListView.separated(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              padding: const EdgeInsets.fromLTRB(
+                                AppSpacing.screenHorizontal,
+                                0,
+                                AppSpacing.screenHorizontal,
+                                AppSpacing.lg,
                               ),
-                            ),
-                          )
-                        : ListView.separated(
-                            padding: const EdgeInsets.fromLTRB(
-                              AppSpacing.screenHorizontal,
-                              0,
-                              AppSpacing.screenHorizontal,
-                              AppSpacing.lg,
-                            ),
-                            itemCount: items.length,
-                            separatorBuilder: (context, index) =>
-                                const SizedBox(height: 12),
-                            itemBuilder: (context, index) {
-                              final notif = items[index];
-                              final isUnread = !notif.isRead;
+                              itemCount: items.length,
+                              separatorBuilder: (context, index) =>
+                                  const SizedBox(height: 12),
+                              itemBuilder: (context, index) {
+                                final notif = items[index];
+                                final isUnread = !notif.isRead;
 
-                              return InkWell(
-                                onTap: () =>
-                                    _viewModel.markNotificationRead(notif.id),
-                                borderRadius:
-                                    BorderRadius.circular(AppSpacing.radiusLg),
+                                return InkWell(
+                                  onTap: () async {
+                                    await _viewModel
+                                        .markNotificationRead(notif.id);
+                                    if (!context.mounted) return;
+                                    final err = _viewModel.lastError;
+                                    if (err != null) {
+                                      showAdminSnackBar(context, err);
+                                    }
+                                  },
+                                  borderRadius: BorderRadius.circular(
+                                      AppSpacing.radiusLg),
                                 child: AdminSurfaceCard(
                                   borderColor: isUnread
                                       ? AppColors.primary
@@ -253,11 +293,15 @@ class _AdminNotificationsViewState extends State<AdminNotificationsView> {
                                         ),
                                       ),
                                       IconButton(
-                                        onPressed: () {
-                                          _viewModel.deleteNotification(notif.id);
+                                        tooltip: 'Hapus notifikasi',
+                                        onPressed: () async {
+                                          await _viewModel
+                                              .deleteNotification(notif.id);
+                                          if (!context.mounted) return;
+                                          final err = _viewModel.lastError;
                                           showAdminSnackBar(
                                             context,
-                                            'Notifikasi dihapus.',
+                                            err ?? 'Notifikasi dihapus.',
                                           );
                                         },
                                         visualDensity: VisualDensity.compact,
@@ -273,6 +317,7 @@ class _AdminNotificationsViewState extends State<AdminNotificationsView> {
                               );
                             },
                           ),
+                    ),
                   ),
                 ],
               ),

@@ -55,13 +55,13 @@ class SplashViewModel extends ChangeNotifier {
         case StartupSessionStatus.authenticatedOnline:
           _statusMessage = isAdmin
               ? 'Sesi admin aktif. Menyiapkan beranda toko...'
-              : 'Sesi aktif. Menyiapkan profil...';
-          return isAdmin ? AppRoutes.adminHome : AppRoutes.profile;
+              : 'Sesi aktif. Menyiapkan beranda...';
+          return isAdmin ? AppRoutes.adminHome : AppRoutes.home;
         case StartupSessionStatus.authenticatedOffline:
           _statusMessage = isAdmin
               ? 'Mode offline aktif. Memuat beranda admin...'
-              : 'Mode offline aktif. Memuat profil...';
-          return isAdmin ? AppRoutes.adminHome : AppRoutes.profile;
+              : 'Mode offline aktif. Memuat beranda...';
+          return isAdmin ? AppRoutes.adminHome : AppRoutes.home;
         case StartupSessionStatus.unauthenticated:
           _statusMessage = 'Mengarahkan ke halaman Masuk...';
           return AppRoutes.login;

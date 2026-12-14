@@ -7,6 +7,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/widgets/hakando_network_image.dart';
 import '../../../core/widgets/hakando_tap_scale.dart';
 import '../view_models/admin_categories_view_model.dart';
 import '../widgets/admin_bottom_nav.dart';
@@ -31,6 +32,10 @@ class _AdminCategoriesViewState extends State<AdminCategoriesView> {
     super.initState();
     _ownsViewModel = widget.viewModel == null;
     _viewModel = widget.viewModel ?? AdminCategoriesViewModel();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _viewModel.refreshData(force: false);
+    });
   }
 
   @override
@@ -83,9 +88,12 @@ class _AdminCategoriesViewState extends State<AdminCategoriesView> {
     );
 
     if (confirmed == true) {
-      _viewModel.deleteCategory(category.id);
+      final error = await _viewModel.deleteCategory(category.id);
       if (mounted) {
-        showAdminSnackBar(context, 'Kategori "${category.name}" dihapus.');
+        showAdminSnackBar(
+          context,
+          error ?? 'Kategori "${category.name}" dihapus.',
+        );
       }
     }
   }
@@ -118,7 +126,15 @@ class _AdminCategoriesViewState extends State<AdminCategoriesView> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text('Kategori', style: AppTypography.h1),
+                            Expanded(
+                              child: Text(
+                                'Kategori',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.h1,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
                             AdminHeaderAddButton(
                               onTap: () => Navigator.of(context)
                                   .pushNamed(AppRoutes.adminCategoryForm),
@@ -138,50 +154,96 @@ class _AdminCategoriesViewState extends State<AdminCategoriesView> {
                       ],
                     ),
                   ),
+                  if (_viewModel.isSyncing)
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        AppSpacing.screenHorizontal,
+                        0,
+                        AppSpacing.screenHorizontal,
+                        10,
+                      ),
+                      child: LinearProgressIndicator(
+                        minHeight: 2.5,
+                        semanticsLabel: 'Menyinkronkan kategori',
+                        color: AppColors.primaryCta,
+                        backgroundColor: AppColors.secondaryTint,
+                      ),
+                    ),
                   Expanded(
-                    child: categories.isEmpty
-                        ? Center(
-                            child: Text(
-                              'Kategori tidak ditemukan.',
-                              style: AppTypography.bodyMd.copyWith(
-                                color: AppColors.mutedText,
-                              ),
-                            ),
-                          )
-                        : ListView.separated(
-                            padding: const EdgeInsets.fromLTRB(
-                              AppSpacing.screenHorizontal,
-                              2,
-                              AppSpacing.screenHorizontal,
-                              AppSpacing.lg,
-                            ),
-                            itemCount: categories.length,
-                            separatorBuilder: (context, index) =>
-                                const SizedBox(height: 12),
-                            itemBuilder: (context, index) {
-                              final cat = categories[index];
-                              final count = _viewModel.productCountFor(cat.id);
-                              final canDelete = count == 0;
-
-                              return AdminSurfaceCard(
-                                padding: const EdgeInsets.all(14),
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      width: 52,
-                                      height: 52,
-                                      decoration: BoxDecoration(
-                                        color: AppColors.secondaryTint,
-                                        borderRadius: BorderRadius.circular(
-                                          AppSpacing.radiusMd,
-                                        ),
-                                      ),
-                                      child: const Icon(
-                                        Icons.grid_view_rounded,
-                                        color: AppColors.primaryCta,
-                                        size: 22,
+                    child: RefreshIndicator(
+                      color: AppColors.primaryCta,
+                      onRefresh: _viewModel.refreshData,
+                      child: categories.isEmpty
+                          ? ListView(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              children: [
+                                SizedBox(
+                                  height: 220,
+                                  child: Center(
+                                    child: Text(
+                                      'Kategori tidak ditemukan.',
+                                      style: AppTypography.bodyMd.copyWith(
+                                        color: AppColors.mutedText,
                                       ),
                                     ),
+                                  ),
+                                ),
+                              ],
+                            )
+                          : ListView.separated(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              padding: const EdgeInsets.fromLTRB(
+                                AppSpacing.screenHorizontal,
+                                2,
+                                AppSpacing.screenHorizontal,
+                                AppSpacing.lg,
+                              ),
+                              itemCount: categories.length,
+                              separatorBuilder: (context, index) =>
+                                  const SizedBox(height: 12),
+                              itemBuilder: (context, index) {
+                                final cat = categories[index];
+                                final count = _viewModel.productCountFor(cat.id);
+                                final canDelete = count == 0;
+                                final hasImageUrl = cat.imageUrl != null &&
+                                    cat.imageUrl!.trim().isNotEmpty;
+
+                                return AdminSurfaceCard(
+                                  padding: const EdgeInsets.all(14),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 52,
+                                        height: 52,
+                                        clipBehavior: Clip.antiAlias,
+                                        decoration: BoxDecoration(
+                                          color: AppColors.secondaryTint,
+                                          borderRadius: BorderRadius.circular(
+                                            AppSpacing.radiusMd,
+                                          ),
+                                        ),
+                                        child: hasImageUrl
+                                            ? HakandoNetworkImage(
+                                                imageUrl: cat.imageUrl,
+                                                fallbackAsset:
+                                                    'assets/icons/ic_cat_makanan.svg',
+                                                width: 52,
+                                                height: 52,
+                                                fit: BoxFit.cover,
+                                                fallbackPadding:
+                                                    const EdgeInsets.all(12),
+                                                fallbackColorFilter:
+                                                    const ColorFilter.mode(
+                                                  AppColors.primaryCta,
+                                                  BlendMode.srcIn,
+                                                ),
+                                              )
+                                            : const Icon(
+                                                Icons.grid_view_rounded,
+                                                color: AppColors.primaryCta,
+                                                size: 22,
+                                              ),
+                                      ),
                                     const SizedBox(width: 12),
                                     Expanded(
                                       child: Column(
@@ -287,11 +349,12 @@ class _AdminCategoriesViewState extends State<AdminCategoriesView> {
                                         ),
                                       ),
                                     ),
-                                  ],
-                                ),
-                              );
-                            },
-                          ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
+                    ),
                   ),
                 ],
               ),

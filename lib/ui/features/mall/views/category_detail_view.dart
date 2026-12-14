@@ -1,6 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../../app/app_routes.dart';
 import '../../../core/theme/app_colors.dart';
@@ -9,6 +10,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/hakando_back_app_bar.dart';
 import '../../../core/widgets/hakando_filter_chip.dart';
+import '../../../core/widgets/hakando_network_image.dart';
 import '../../../core/widgets/hakando_tab_app_bar.dart';
 import '../../profile/widgets/profile_decor_background.dart';
 import '../view_models/category_detail_view_model.dart';
@@ -39,6 +41,7 @@ class _CategoryDetailViewState extends State<CategoryDetailView> {
     _ownsViewModel = widget.viewModel == null;
     _viewModel = widget.viewModel ??
         CategoryDetailViewModel(categoryId: widget.categoryId);
+    unawaited(_viewModel.initialize());
   }
 
   @override
@@ -70,6 +73,8 @@ class _CategoryDetailViewState extends State<CategoryDetailView> {
         builder: (context, _) {
           final category = _viewModel.category;
           final products = _viewModel.products;
+          final displayCount =
+              category.productCount > 0 ? category.productCount : products.length;
 
           return Scaffold(
             backgroundColor: AppColors.canvas,
@@ -77,159 +82,206 @@ class _CategoryDetailViewState extends State<CategoryDetailView> {
               children: [
                 const ProfileDecorBackground(),
                 SafeArea(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.screenHorizontal,
-                      AppSpacing.sm,
-                      AppSpacing.screenHorizontal,
-                      AppSpacing.lg,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        HakandoBackAppBar(
-                          title: 'Kategori: ${category.name}',
-                          actions: [
-                            HakandoCircleActionButton(
-                              iconAsset: 'assets/icons/ic_search.svg',
-                              tooltip: 'Cari produk',
-                              semanticLabel: 'Cari produk',
-                              onTap: () => Navigator.of(context).pushNamed(
-                                AppRoutes.search,
+                  child: NotificationListener<ScrollNotification>(
+                    onNotification: (notification) {
+                      if (notification.metrics.axis == Axis.vertical &&
+                          notification.metrics.pixels >=
+                              notification.metrics.maxScrollExtent - 200 &&
+                          _viewModel.hasMore &&
+                          !_viewModel.isLoadingMore) {
+                        unawaited(_viewModel.loadMore());
+                      }
+                      return false;
+                    },
+                    child: RefreshIndicator(
+                      color: AppColors.primaryCta,
+                      onRefresh: () =>
+                          _viewModel.initialize(forceRefresh: true),
+                      child: SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpacing.screenHorizontal,
+                          AppSpacing.sm,
+                          AppSpacing.screenHorizontal,
+                          AppSpacing.lg,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (_viewModel.isLoading)
+                              const Padding(
+                                padding: EdgeInsets.only(bottom: 8),
+                                child: LinearProgressIndicator(
+                                  minHeight: 2.5,
+                                  semanticsLabel: 'Memuat katalog kategori',
+                                  color: AppColors.primaryCta,
+                                  backgroundColor: AppColors.secondaryTint,
+                                ),
+                              ),
+                            HakandoBackAppBar(
+                              title: 'Kategori: ${category.name}',
+                              actions: [
+                                HakandoCircleActionButton(
+                                  iconAsset: 'assets/icons/ic_search.svg',
+                                  tooltip: 'Cari produk',
+                                  semanticLabel: 'Cari produk',
+                                  onTap: () => Navigator.of(context).pushNamed(
+                                    AppRoutes.search,
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpacing.xs),
+                                HakandoCircleActionButton(
+                                  iconAsset: 'assets/icons/ic_cart.svg',
+                                  tooltip: 'Keranjang',
+                                  semanticLabel: _viewModel.cartCount > 0
+                                      ? 'Keranjang, ${_viewModel.cartCount} barang'
+                                      : 'Keranjang',
+                                  badgeCount: _viewModel.cartCount,
+                                  onTap: () => Navigator.of(context).pushNamed(
+                                    AppRoutes.cart,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (_viewModel.errorMessage != null) ...[
+                              const SizedBox(height: 10),
+                              CatalogErrorBanner(
+                                message: _viewModel.errorMessage!,
+                                onRetryTap: () =>
+                                    _viewModel.initialize(forceRefresh: true),
+                              ),
+                            ],
+                            const SizedBox(height: 10),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 15,
+                                vertical: 13,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.secondaryTint,
+                                borderRadius:
+                                    BorderRadius.circular(AppSpacing.radiusLg),
+                                border: Border.all(color: AppColors.warmBorder),
+                              ),
+                              child: Row(
+                                children: [
+                                  ExcludeSemantics(
+                                    child: Container(
+                                      width: 44,
+                                      height: 44,
+                                      decoration: BoxDecoration(
+                                        color: AppColors.surface,
+                                        borderRadius: BorderRadius.circular(
+                                          AppSpacing.radiusMd,
+                                        ),
+                                        border: Border.all(
+                                          color: AppColors.warmBorder,
+                                        ),
+                                      ),
+                                      child: Center(
+                                        child: HakandoNetworkImage(
+                                          imageUrl: category.imageUrl,
+                                          fallbackAsset: category.iconAsset,
+                                          width: 24,
+                                          height: 24,
+                                          borderRadius:
+                                              BorderRadius.circular(6),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          category.headline,
+                                          maxLines: isLargeText ? 2 : 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: AppTypography.title.copyWith(
+                                            color: AppColors.primaryDark,
+                                          ),
+                                        ),
+                                        Text(
+                                          category.subtitle,
+                                          maxLines: isLargeText ? 2 : 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: AppTypography.caption.copyWith(
+                                            color: AppColors.mutedText,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                        if (isLargeText) ...[
+                                          const SizedBox(height: AppSpacing.xs),
+                                          _CategoryCountPill(
+                                            count: displayCount,
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                  if (!isLargeText) ...[
+                                    const SizedBox(width: AppSpacing.sm),
+                                    Flexible(
+                                      flex: 0,
+                                      child: _CategoryCountPill(
+                                        count: displayCount,
+                                      ),
+                                    ),
+                                  ],
+                                ],
                               ),
                             ),
-                            const SizedBox(width: AppSpacing.xs),
-                            HakandoCircleActionButton(
-                              iconAsset: 'assets/icons/ic_cart.svg',
-                              tooltip: 'Keranjang',
-                              semanticLabel: _viewModel.cartCount > 0
-                                  ? 'Keranjang, ${_viewModel.cartCount} barang'
-                                  : 'Keranjang',
-                              badgeCount: _viewModel.cartCount,
-                              onTap: () => Navigator.of(context).pushNamed(
-                                AppRoutes.cart,
+                            const SizedBox(height: 10),
+                            SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                children: [
+                                  for (int i = 0;
+                                      i < _viewModel.subCategories.length;
+                                      i++) ...[
+                                    HakandoFilterChip(
+                                      label: _viewModel.subCategories[i],
+                                      isSelected:
+                                          _viewModel.selectedSubCategory ==
+                                              _viewModel.subCategories[i],
+                                      onTap: () => _viewModel.selectSubCategory(
+                                        _viewModel.subCategories[i],
+                                      ),
+                                    ),
+                                    if (i < _viewModel.subCategories.length - 1)
+                                      const SizedBox(width: AppSpacing.sm),
+                                  ],
+                                ],
                               ),
+                            ),
+                            const SizedBox(height: 6),
+                            CatalogMetaSortRow(
+                              productCount: products.length,
+                              sortOption: _viewModel.sortOption,
+                              onSortTap: _openSortSheet,
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            CatalogProductGrid(
+                              products: products,
+                              onProductTap: (product) =>
+                                  Navigator.of(context).pushNamed(
+                                AppRoutes.productDetail,
+                                arguments: ProductDetailRouteArguments(
+                                  product: product,
+                                ),
+                              ),
+                            ),
+                            CatalogPaginationFooter(
+                              hasMore: _viewModel.hasMore,
+                              isLoadingMore: _viewModel.isLoadingMore,
+                              onLoadMoreTap: _viewModel.loadMore,
                             ),
                           ],
                         ),
-                        const SizedBox(height: 10),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 15,
-                            vertical: 13,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.secondaryTint,
-                            borderRadius:
-                                BorderRadius.circular(AppSpacing.radiusLg),
-                            border: Border.all(color: AppColors.warmBorder),
-                          ),
-                          child: Row(
-                            children: [
-                              ExcludeSemantics(
-                                child: Container(
-                                  width: 44,
-                                  height: 44,
-                                  decoration: BoxDecoration(
-                                    color: AppColors.surface,
-                                    borderRadius: BorderRadius.circular(
-                                      AppSpacing.radiusMd,
-                                    ),
-                                    border:
-                                        Border.all(color: AppColors.warmBorder),
-                                  ),
-                                  child: Center(
-                                    child: SvgPicture.asset(
-                                      category.iconAsset,
-                                      width: 24,
-                                      height: 24,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      category.headline,
-                                      maxLines: isLargeText ? 2 : 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: AppTypography.title.copyWith(
-                                        color: AppColors.primaryDark,
-                                      ),
-                                    ),
-                                    Text(
-                                      category.subtitle,
-                                      maxLines: isLargeText ? 2 : 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: AppTypography.caption.copyWith(
-                                        color: AppColors.mutedText,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                    if (isLargeText) ...[
-                                      const SizedBox(height: AppSpacing.xs),
-                                      _CategoryCountPill(
-                                        count: category.productCount,
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                              ),
-                              if (!isLargeText) ...[
-                                const SizedBox(width: AppSpacing.sm),
-                                Flexible(
-                                  flex: 0,
-                                  child: _CategoryCountPill(
-                                    count: category.productCount,
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            children: [
-                              for (int i = 0;
-                                  i < _viewModel.subCategories.length;
-                                  i++) ...[
-                                HakandoFilterChip(
-                                  label: _viewModel.subCategories[i],
-                                  isSelected: _viewModel.selectedSubCategory ==
-                                      _viewModel.subCategories[i],
-                                  onTap: () => _viewModel.selectSubCategory(
-                                    _viewModel.subCategories[i],
-                                  ),
-                                ),
-                                if (i < _viewModel.subCategories.length - 1)
-                                  const SizedBox(width: AppSpacing.sm),
-                              ],
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        CatalogMetaSortRow(
-                          productCount: products.length,
-                          sortOption: _viewModel.sortOption,
-                          onSortTap: _openSortSheet,
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        CatalogProductGrid(
-                          products: products,
-                          onProductTap: (product) =>
-                              Navigator.of(context).pushNamed(
-                            AppRoutes.productDetail,
-                            arguments: ProductDetailRouteArguments(
-                              product: product,
-                            ),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ),

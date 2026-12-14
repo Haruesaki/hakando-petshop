@@ -177,6 +177,7 @@ class _ProductDetailViewState extends State<ProductDetailView> {
                     activeSlideIndex: _viewModel.activeSlideIndex,
                     isFavorite: _viewModel.isFavorite,
                     cartCount: _viewModel.cartCount,
+                    imageUrl: product.imageUrl,
                     onSlideChanged: _viewModel.setSlideIndex,
                     onBackTap: () => Navigator.of(context).maybePop(),
                     onFavoriteTap: () {
@@ -292,16 +293,22 @@ class _ProductDetailViewState extends State<ProductDetailView> {
                                       vertical: 4,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: AppColors.successTint,
+                                      color: _viewModel.isOutOfStock
+                                          ? AppColors.dangerTint
+                                          : AppColors.successTint,
                                       borderRadius: BorderRadius.circular(
                                         AppSpacing.radiusFull,
                                       ),
                                     ),
                                     child: Text(
-                                      'Stok: ${product.stock}',
+                                      _viewModel.isOutOfStock
+                                          ? 'Stok Habis'
+                                          : 'Stok: ${product.stock}',
                                       style:
                                           AppTypography.captionSmall.copyWith(
-                                        color: AppColors.successDark,
+                                        color: _viewModel.isOutOfStock
+                                            ? AppColors.dangerDark
+                                            : AppColors.successDark,
                                       ),
                                     ),
                                   ),
@@ -419,25 +426,38 @@ class _ProductDetailViewState extends State<ProductDetailView> {
                   product: product,
                 ),
               ),
-              onAddToCartTap: () {
-                HapticFeedback.lightImpact();
-                _viewModel.addToCart();
-                _showFeedback(
-                  '${product.name} (${_viewModel.selectedVariant}) ditambahkan ke keranjang.',
-                );
-              },
-              onBuyNowTap: () => Navigator.of(context).pushNamed(
-                AppRoutes.checkout,
-                arguments: CheckoutRouteArguments(
-                  directItems: [
-                    CartItem(
-                      product: product,
-                      variant: _viewModel.selectedVariant,
-                      quantity: 1,
-                    ),
-                  ],
-                ),
-              ),
+              onAddToCartTap:
+                  (_viewModel.isOutOfStock || _viewModel.isAddingToCart)
+                      ? null
+                      : () async {
+                          HapticFeedback.lightImpact();
+                          final added = await _viewModel.addToCart();
+                          if (!mounted) return;
+                          if (added) {
+                            _showFeedback(
+                              '${product.name} (${_viewModel.selectedVariant}) ditambahkan ke keranjang.',
+                            );
+                          } else {
+                            _showFeedback(
+                              _viewModel.cartError ??
+                                  'Gagal menambahkan produk ke keranjang.',
+                            );
+                          }
+                        },
+              onBuyNowTap: _viewModel.isOutOfStock
+                  ? null
+                  : () => Navigator.of(context).pushNamed(
+                        AppRoutes.checkout,
+                        arguments: CheckoutRouteArguments(
+                          directItems: [
+                            CartItem(
+                              product: product,
+                              variant: _viewModel.selectedVariant,
+                              quantity: 1,
+                            ),
+                          ],
+                        ),
+                      ),
             ),
           );
         },

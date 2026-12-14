@@ -8,6 +8,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/widgets/hakando_network_image.dart';
 import '../../../core/widgets/hakando_tap_scale.dart';
 import '../../profile/widgets/profile_decor_background.dart';
 import '../view_models/search_view_model.dart';
@@ -92,6 +93,15 @@ class _SearchViewState extends State<SearchView> {
                           onSubmitted: _viewModel.submitSearch,
                           onClearTap: _viewModel.clearQuery,
                         ),
+                        if (_viewModel.isSearchingRemote) ...[
+                          const SizedBox(height: 8),
+                          const LinearProgressIndicator(
+                            minHeight: 2.5,
+                            semanticsLabel: 'Mencari produk dari server',
+                            color: AppColors.primaryCta,
+                            backgroundColor: AppColors.secondaryTint,
+                          ),
+                        ],
                         if (recent.isNotEmpty) ...[
                           const SizedBox(height: 18),
                           Row(
@@ -587,12 +597,14 @@ class _QuickResultTile extends StatelessWidget {
                     color: AppColors.canvas,
                     borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
                   ),
-                  child: Center(
-                    child: SvgPicture.asset(
-                      'assets/icons/ic_product_placeholder.svg',
-                      width: 24,
-                      height: 24,
-                    ),
+                  child: HakandoNetworkImage(
+                    imageUrl: product.imageUrl,
+                    fallbackAsset: 'assets/icons/ic_product_placeholder.svg',
+                    width: 48,
+                    height: 48,
+                    fit: BoxFit.cover,
+                    fallbackSize: 24,
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
                   ),
                 ),
               ),

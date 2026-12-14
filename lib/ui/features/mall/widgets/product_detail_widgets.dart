@@ -5,6 +5,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/widgets/hakando_network_image.dart';
 import '../../../core/widgets/hakando_primary_button.dart';
 import '../../../core/widgets/hakando_secondary_button.dart';
 import '../../../core/widgets/hakando_tab_app_bar.dart';
@@ -23,6 +24,7 @@ class ProductGalleryHero extends StatefulWidget {
     required this.onBackTap,
     required this.onFavoriteTap,
     required this.onCartTap,
+    this.imageUrl,
   });
 
   final int slideCount;
@@ -33,6 +35,7 @@ class ProductGalleryHero extends StatefulWidget {
   final VoidCallback onBackTap;
   final VoidCallback onFavoriteTap;
   final VoidCallback onCartTap;
+  final String? imageUrl;
 
   @override
   State<ProductGalleryHero> createState() => _ProductGalleryHeroState();
@@ -101,6 +104,24 @@ class _ProductGalleryHeroState extends State<ProductGalleryHero> {
                     itemCount: totalSlides,
                     onPageChanged: widget.onSlideChanged,
                     itemBuilder: (context, index) {
+                      if (index == 0) {
+                        return Semantics(
+                          image: true,
+                          label:
+                              'Foto produk slide ${index + 1} dari $totalSlides',
+                          child: HakandoNetworkImage(
+                            imageUrl: widget.imageUrl,
+                            fallbackAsset: 'assets/icons/ic_product_hero.svg',
+                            width: double.infinity,
+                            height: double.infinity,
+                            fit: BoxFit.cover,
+                            fallbackSize: 96,
+                            fallbackPadding: EdgeInsets.only(
+                              top: topPadding + 18,
+                            ),
+                          ),
+                        );
+                      }
                       return Center(
                         child: Padding(
                           padding: EdgeInsets.only(top: topPadding + 18),
@@ -312,8 +333,8 @@ class ProductStickyActionBar extends StatelessWidget {
   });
 
   final VoidCallback onChatTap;
-  final VoidCallback onAddToCartTap;
-  final VoidCallback onBuyNowTap;
+  final VoidCallback? onAddToCartTap;
+  final VoidCallback? onBuyNowTap;
 
   @override
   Widget build(BuildContext context) {

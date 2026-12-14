@@ -83,18 +83,9 @@ class _LoginViewState extends State<LoginView> {
     if (!mounted) return;
 
     if (isSuccess) {
-      if (_viewModel.isAdminLogin) {
-        Navigator.of(context).pushReplacementNamed(AppRoutes.adminHome);
-      } else {
-        Navigator.of(context).pushReplacementNamed(
-          AppRoutes.profile,
-          arguments: ProfileRouteArguments(
-            userEmail: _viewModel.emailController.text.trim(),
-            isOffline: false,
-            isVerifiedOnline: true,
-          ),
-        );
-      }
+      Navigator.of(context).pushReplacementNamed(
+        _viewModel.isAdminLogin ? AppRoutes.adminHome : AppRoutes.home,
+      );
     } else if (_viewModel.submitError != null) {
       _showFeedback(_viewModel.submitError!);
     }

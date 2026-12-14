@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../domain/models/transaction_models.dart';
+import '../services/api_config.dart';
 import 'catalog_repository.dart';
 
 /// Repository lokal untuk mengelola riwayat & perubahan status pesanan sesi frontend.
@@ -8,14 +9,27 @@ class OrderRepository {
   OrderRepository({
     List<OrderRecord>? initialOrders,
     CatalogRepository? catalogRepository,
+    bool? enableRemoteApi,
   }) : ordersListenable = ValueNotifier<List<OrderRecord>>(
           List.unmodifiable(
-            initialOrders ??
-                _seedDefaultOrders(
-                  catalogRepository ?? CatalogRepository.shared,
-                ),
+            _resolveInitialOrders(
+              initialOrders: initialOrders,
+              catalogRepository: catalogRepository,
+              enableRemoteApi: enableRemoteApi,
+            ),
           ),
         );
+
+  static List<OrderRecord> _resolveInitialOrders({
+    List<OrderRecord>? initialOrders,
+    CatalogRepository? catalogRepository,
+    bool? enableRemoteApi,
+  }) {
+    if (initialOrders != null) return initialOrders;
+    final isRemote = enableRemoteApi ?? ApiConfig.isConfigured;
+    if (isRemote) return const <OrderRecord>[];
+    return _seedDefaultOrders(catalogRepository ?? CatalogRepository.shared);
+  }
 
   static final OrderRepository shared = OrderRepository();
 
@@ -97,6 +111,7 @@ class OrderRepository {
 
   static List<OrderRecord> _seedDefaultOrders(CatalogRepository catalog) {
     final products = catalog.getAllProducts();
+    if (products.isEmpty) return const <OrderRecord>[];
     final royalCanin = products.firstWhere(
       (p) => p.id == 'prod-1',
       orElse: () => products.first,

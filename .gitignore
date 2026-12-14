@@ -52,3 +52,6 @@ app.*.map.json
 # Environment config files (keep example template only)
 env/*.json
 !env/env.example.json
+
+# Local system documentation (ignored from Git)
+/DOKUMENTASI_SISTEM.md

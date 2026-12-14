@@ -26,6 +26,7 @@ class AdminProduct {
   const AdminProduct({
     required this.id,
     required this.name,
+    this.slug,
     required this.categoryId,
     required this.categoryName,
     required this.sku,
@@ -35,10 +36,12 @@ class AdminProduct {
     required this.description,
     this.isActive = true,
     this.imageName,
+    this.imageUrl,
   });
 
   final String id;
   final String name;
+  final String? slug;
   final String categoryId;
   final String categoryName;
   final String sku;
@@ -48,6 +51,7 @@ class AdminProduct {
   final String description;
   final bool isActive;
   final String? imageName;
+  final String? imageUrl;
 
   bool get isLowStock => isActive && stock > 0 && stock <= 5;
 
@@ -68,6 +72,7 @@ class AdminProduct {
 
   AdminProduct copyWith({
     String? name,
+    String? slug,
     String? categoryId,
     String? categoryName,
     String? sku,
@@ -77,10 +82,12 @@ class AdminProduct {
     String? description,
     bool? isActive,
     String? imageName,
+    String? imageUrl,
   }) {
     return AdminProduct(
       id: id,
       name: name ?? this.name,
+      slug: slug ?? this.slug,
       categoryId: categoryId ?? this.categoryId,
       categoryName: categoryName ?? this.categoryName,
       sku: sku ?? this.sku,
@@ -90,6 +97,7 @@ class AdminProduct {
       description: description ?? this.description,
       isActive: isActive ?? this.isActive,
       imageName: imageName ?? this.imageName,
+      imageUrl: imageUrl ?? this.imageUrl,
     );
   }
 }
@@ -99,33 +107,41 @@ class AdminCategory {
   const AdminCategory({
     required this.id,
     required this.name,
+    this.slug,
     required this.description,
     this.isActive = true,
     this.extraProductCount = 0,
     this.imageName,
+    this.imageUrl,
   });
 
   final String id;
   final String name;
+  final String? slug;
   final String description;
   final bool isActive;
   final int extraProductCount;
   final String? imageName;
+  final String? imageUrl;
 
   AdminCategory copyWith({
     String? name,
+    String? slug,
     String? description,
     bool? isActive,
     int? extraProductCount,
     String? imageName,
+    String? imageUrl,
   }) {
     return AdminCategory(
       id: id,
       name: name ?? this.name,
+      slug: slug ?? this.slug,
       description: description ?? this.description,
       isActive: isActive ?? this.isActive,
       extraProductCount: extraProductCount ?? this.extraProductCount,
       imageName: imageName ?? this.imageName,
+      imageUrl: imageUrl ?? this.imageUrl,
     );
   }
 }

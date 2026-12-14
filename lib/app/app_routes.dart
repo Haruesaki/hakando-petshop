@@ -108,6 +108,17 @@ class ChatRoomRouteArguments {
   final String? orderId;
 }
 
+/// Argumen rute untuk transisi dari Splash ke 05 - Beranda.
+class HomeRouteArguments {
+  const HomeRouteArguments({
+    this.fromSplash = false,
+    this.transitionDuration,
+  });
+
+  final bool fromSplash;
+  final Duration? transitionDuration;
+}
+
 /// Argumen rute untuk transisi dari Splash ke A01 - Beranda Admin.
 class AdminHomeRouteArguments {
   const AdminHomeRouteArguments({
@@ -149,6 +160,10 @@ class AdminChatRoomArguments {
 
 /// Daftar nama route dan generator navigasi aplikasi Hakando.
 abstract final class AppRoutes {
+  /// Navigator key global untuk navigasi tingkat aplikasi (mis. redirect sesi 401).
+  static final GlobalKey<NavigatorState> navigatorKey =
+      GlobalKey<NavigatorState>();
+
   // --- Rute Pelanggan ---
   static const String splash = '/';
   static const String login = '/login';
@@ -356,16 +371,18 @@ abstract final class AppRoutes {
     final args = settings.arguments;
     final fromSplash = (args is ProfileRouteArguments && args.fromSplash) ||
         (args is LoginRouteArguments && args.fromSplash) ||
+        (args is HomeRouteArguments && args.fromSplash) ||
         (args is AdminHomeRouteArguments && args.fromSplash);
 
     if (fromSplash) {
-      final customDuration = args is ProfileRouteArguments
-          ? args.transitionDuration
-          : (args is LoginRouteArguments
-              ? args.transitionDuration
-              : (args is AdminHomeRouteArguments
-                  ? args.transitionDuration
-                  : null));
+      final customDuration = switch (args) {
+        ProfileRouteArguments(:final transitionDuration) => transitionDuration,
+        LoginRouteArguments(:final transitionDuration) => transitionDuration,
+        HomeRouteArguments(:final transitionDuration) => transitionDuration,
+        AdminHomeRouteArguments(:final transitionDuration) =>
+          transitionDuration,
+        _ => null,
+      };
 
       return PageRouteBuilder<void>(
         settings: settings,

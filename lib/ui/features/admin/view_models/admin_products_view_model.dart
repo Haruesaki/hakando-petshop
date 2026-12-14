@@ -12,6 +12,9 @@ class AdminProductsViewModel extends ChangeNotifier {
 
   final AdminRepository _repository;
 
+  bool get isSyncing => _repository.isSyncing;
+  String? get lastError => _repository.lastError;
+
   AdminProductFilter _selectedFilter = AdminProductFilter.semua;
   AdminProductFilter get selectedFilter => _selectedFilter;
 
@@ -57,18 +60,23 @@ class AdminProductsViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void updateStock(String productId, int newStock) {
-    _repository.updateProductStock(productId, newStock);
+  Future<void> refreshData({bool force = true}) {
+    return _repository.syncFromApi(force: force);
   }
 
-  void deleteProduct(String productId) {
-    _repository.deleteProduct(productId);
+  Future<bool> updateStock(String productId, int newStock) {
+    return _repository.updateProductStockAsync(productId, newStock);
   }
 
-  void saveProduct({
+  Future<bool> deleteProduct(String productId) {
+    return _repository.deleteProductAsync(productId);
+  }
+
+  Future<bool> saveProduct({
     String? id,
     required String name,
     required String categoryId,
+    String? slug,
     required String sku,
     required int price,
     required int stock,
@@ -76,11 +84,15 @@ class AdminProductsViewModel extends ChangeNotifier {
     required String description,
     required bool isActive,
     String? imageName,
+    String? imagePath,
+    List<int>? imageBytes,
+    String? imageFilename,
   }) {
-    _repository.saveProduct(
+    return _repository.saveProductAsync(
       id: id,
       name: name,
       categoryId: categoryId,
+      slug: slug,
       sku: sku,
       price: price,
       stock: stock,
@@ -88,6 +100,9 @@ class AdminProductsViewModel extends ChangeNotifier {
       description: description,
       isActive: isActive,
       imageName: imageName,
+      imagePath: imagePath,
+      imageBytes: imageBytes,
+      imageFilename: imageFilename,
     );
   }
 

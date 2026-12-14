@@ -7,6 +7,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/widgets/hakando_network_image.dart';
 import '../../../core/widgets/hakando_tap_scale.dart';
 import '../view_models/admin_products_view_model.dart';
 import '../widgets/admin_bottom_nav.dart';
@@ -31,6 +32,10 @@ class _AdminProductsViewState extends State<AdminProductsView> {
     super.initState();
     _ownsViewModel = widget.viewModel == null;
     _viewModel = widget.viewModel ?? AdminProductsViewModel();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _viewModel.refreshData(force: false);
+    });
   }
 
   @override
@@ -40,67 +45,24 @@ class _AdminProductsViewState extends State<AdminProductsView> {
   }
 
   Future<void> _showAdjustStockDialog(AdminProduct product) async {
-    final controller = TextEditingController(text: '${product.stock}');
-    final saved = await showDialog<bool>(
+    final rawStock = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
-        ),
-        title: Text('Atur Stok Produk', style: AppTypography.title),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(product.name, style: AppTypography.bodySemiBold),
-            const SizedBox(height: 12),
-            TextField(
-              controller: controller,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(
-                labelText: 'Stok Tersedia',
-                filled: true,
-                fillColor: AppColors.canvas,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-                ),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(
-              'Batal',
-              style: AppTypography.label.copyWith(color: AppColors.mutedText),
-            ),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(
-              'Simpan',
-              style: AppTypography.label.copyWith(
-                color: AppColors.primaryCta,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-        ],
-      ),
+      builder: (_) => _AdjustStockDialog(product: product),
     );
 
-    if (saved == true) {
-      final parsed = int.tryParse(controller.text.trim());
-      if (parsed != null && parsed >= 0) {
-        _viewModel.updateStock(product.id, parsed);
-        if (mounted) {
-          showAdminSnackBar(context, 'Stok ${product.name} diperbarui.');
-        }
+    if (rawStock == null) return;
+    final parsed = int.tryParse(rawStock.trim());
+    if (parsed != null && parsed >= 0) {
+      final ok = await _viewModel.updateStock(product.id, parsed);
+      if (mounted) {
+        showAdminSnackBar(
+          context,
+          ok
+              ? 'Stok ${product.name} diperbarui.'
+              : (_viewModel.lastError ?? 'Gagal memperbarui stok.'),
+        );
       }
     }
-    controller.dispose();
   }
 
   Future<void> _confirmDelete(AdminProduct product) async {
@@ -139,9 +101,14 @@ class _AdminProductsViewState extends State<AdminProductsView> {
     );
 
     if (confirmed == true) {
-      _viewModel.deleteProduct(product.id);
+      final ok = await _viewModel.deleteProduct(product.id);
       if (mounted) {
-        showAdminSnackBar(context, '${product.name} berhasil dihapus.');
+        showAdminSnackBar(
+          context,
+          ok
+              ? '${product.name} berhasil dihapus.'
+              : (_viewModel.lastError ?? 'Gagal menghapus produk.'),
+        );
       }
     }
   }
@@ -174,7 +141,15 @@ class _AdminProductsViewState extends State<AdminProductsView> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text('Produk', style: AppTypography.h1),
+                            Expanded(
+                              child: Text(
+                                'Produk',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.h1,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
                             AdminHeaderAddButton(
                               onTap: () => Navigator.of(context)
                                   .pushNamed(AppRoutes.adminProductForm),
@@ -233,41 +208,69 @@ class _AdminProductsViewState extends State<AdminProductsView> {
                     ),
                   ),
                   const SizedBox(height: 14),
+                  if (_viewModel.isSyncing)
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        AppSpacing.screenHorizontal,
+                        0,
+                        AppSpacing.screenHorizontal,
+                        10,
+                      ),
+                      child: LinearProgressIndicator(
+                        minHeight: 2.5,
+                        semanticsLabel: 'Menyinkronkan produk',
+                        color: AppColors.primaryCta,
+                        backgroundColor: AppColors.secondaryTint,
+                      ),
+                    ),
                   Expanded(
-                    child: products.isEmpty
-                        ? Center(
-                            child: Text(
-                              'Produk tidak ditemukan.',
-                              style: AppTypography.bodyMd.copyWith(
-                                color: AppColors.mutedText,
-                              ),
-                            ),
-                          )
-                        : ListView.separated(
-                            padding: const EdgeInsets.fromLTRB(
-                              AppSpacing.screenHorizontal,
-                              2,
-                              AppSpacing.screenHorizontal,
-                              AppSpacing.lg,
-                            ),
-                            itemCount: products.length,
-                            separatorBuilder: (context, index) =>
-                                const SizedBox(height: 14),
-                            itemBuilder: (context, index) {
-                              final item = products[index];
-                              return _AdminProductCard(
-                                product: item,
-                                onEdit: () => Navigator.of(context).pushNamed(
-                                  AppRoutes.adminProductForm,
-                                  arguments:
-                                      AdminProductFormArguments(product: item),
+                    child: RefreshIndicator(
+                      color: AppColors.primaryCta,
+                      onRefresh: _viewModel.refreshData,
+                      child: products.isEmpty
+                          ? ListView(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              children: [
+                                SizedBox(
+                                  height: 220,
+                                  child: Center(
+                                    child: Text(
+                                      'Produk tidak ditemukan.',
+                                      style: AppTypography.bodyMd.copyWith(
+                                        color: AppColors.mutedText,
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                                onAdjustStock: () =>
-                                    _showAdjustStockDialog(item),
-                                onDelete: () => _confirmDelete(item),
-                              );
-                            },
-                          ),
+                              ],
+                            )
+                          : ListView.separated(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              padding: const EdgeInsets.fromLTRB(
+                                AppSpacing.screenHorizontal,
+                                2,
+                                AppSpacing.screenHorizontal,
+                                AppSpacing.lg,
+                              ),
+                              itemCount: products.length,
+                              separatorBuilder: (context, index) =>
+                                  const SizedBox(height: 14),
+                              itemBuilder: (context, index) {
+                                final item = products[index];
+                                return _AdminProductCard(
+                                  product: item,
+                                  onEdit: () => Navigator.of(context).pushNamed(
+                                    AppRoutes.adminProductForm,
+                                    arguments:
+                                        AdminProductFormArguments(product: item),
+                                  ),
+                                  onAdjustStock: () =>
+                                      _showAdjustStockDialog(item),
+                                  onDelete: () => _confirmDelete(item),
+                                );
+                              },
+                            ),
+                    ),
                   ),
                 ],
               ),
@@ -313,15 +316,30 @@ class _AdminProductCard extends StatelessWidget {
               Container(
                 width: 62,
                 height: 62,
+                clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
                   color: AppColors.secondaryTint,
                   borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
                 ),
-                child: const Icon(
-                  Icons.pets_rounded,
-                  color: AppColors.primaryCta,
-                  size: 24,
-                ),
+                child: (product.imageUrl != null &&
+                        product.imageUrl!.trim().isNotEmpty)
+                    ? HakandoNetworkImage(
+                        imageUrl: product.imageUrl,
+                        fallbackAsset: 'assets/icons/ic_product_placeholder.svg',
+                        width: 62,
+                        height: 62,
+                        fit: BoxFit.cover,
+                        fallbackPadding: const EdgeInsets.all(14),
+                        fallbackColorFilter: const ColorFilter.mode(
+                          AppColors.primaryCta,
+                          BlendMode.srcIn,
+                        ),
+                      )
+                    : const Icon(
+                        Icons.pets_rounded,
+                        color: AppColors.primaryCta,
+                        size: 24,
+                      ),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -461,6 +479,81 @@ class _AdminProductCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _AdjustStockDialog extends StatefulWidget {
+  const _AdjustStockDialog({required this.product});
+
+  final AdminProduct product;
+
+  @override
+  State<_AdjustStockDialog> createState() => _AdjustStockDialogState();
+}
+
+class _AdjustStockDialogState extends State<_AdjustStockDialog> {
+  late final TextEditingController _controller =
+      TextEditingController(text: '${widget.product.stock}');
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: AppColors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
+      ),
+      title: Text('Atur Stok Produk', style: AppTypography.title),
+      content: SingleChildScrollView(
+        child: SizedBox(
+          width: 280,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(widget.product.name, style: AppTypography.bodySemiBold),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _controller,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: 'Stok Tersedia',
+                  filled: true,
+                  fillColor: AppColors.canvas,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(
+            'Batal',
+            style: AppTypography.label.copyWith(color: AppColors.mutedText),
+          ),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(_controller.text),
+          child: Text(
+            'Simpan',
+            style: AppTypography.label.copyWith(
+              color: AppColors.primaryCta,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

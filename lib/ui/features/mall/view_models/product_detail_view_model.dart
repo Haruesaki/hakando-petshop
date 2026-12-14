@@ -29,6 +29,16 @@ class ProductDetailViewModel extends ChangeNotifier {
 
   int get cartCount => _catalogRepository.cartCount;
 
+  bool get isOutOfStock => product.stock <= 0;
+
+  bool _isAddingToCart = false;
+  bool get isAddingToCart => _isAddingToCart;
+
+  String? _cartError;
+  String? get cartError => _cartError;
+
+  bool _isDisposed = false;
+
   void selectVariant(String variant) {
     if (_selectedVariant == variant) return;
     _selectedVariant = variant;
@@ -46,20 +56,54 @@ class ProductDetailViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void addToCart() {
-    _catalogRepository.addToCart(
-      product: product,
-      variant: _selectedVariant,
-      quantity: 1,
-    );
+  /// Menambahkan produk ke keranjang secara async dengan penjaga stok.
+  Future<bool> addToCart() async {
+    if (isOutOfStock) {
+      _cartError = 'Stok produk habis.';
+      notifyListeners();
+      return false;
+    }
+    if (_isAddingToCart || _isDisposed) return false;
+
+    _isAddingToCart = true;
+    _cartError = null;
+    notifyListeners();
+
+    try {
+      final previousCount = _catalogRepository.cartCount;
+      await _catalogRepository.addToCartAsync(
+        product: product,
+        variant: _selectedVariant,
+        quantity: 1,
+      );
+      final repoError = _catalogRepository.cartError;
+      if (repoError != null &&
+          repoError.isNotEmpty &&
+          _catalogRepository.cartCount == previousCount) {
+        _cartError = repoError;
+        return false;
+      }
+      return true;
+    } catch (e) {
+      _cartError = e.toString();
+      return false;
+    } finally {
+      _isAddingToCart = false;
+      if (!_isDisposed) {
+        notifyListeners();
+      }
+    }
   }
 
   void _onCartCountChanged() {
-    notifyListeners();
+    if (!_isDisposed) {
+      notifyListeners();
+    }
   }
 
   @override
   void dispose() {
+    _isDisposed = true;
     _catalogRepository.cartCountListenable.removeListener(_onCartCountChanged);
     super.dispose();
   }
